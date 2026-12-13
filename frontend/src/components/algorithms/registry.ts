@@ -1,9 +1,10 @@
 import type { ComponentType } from "react";
-import type { AlgorithmParams } from "@/types";
+import type { AlgorithmParams, AlgorithmInfo } from "@/types";
 import { SenseForm } from "./SenseForm";
 
 // Only algorithms with custom settings need an entry here.
-export const customForms: Partial<Record<AlgorithmParams["algorithm"], ComponentType>> = {
+export type CustomFormProps = { fields: AlgorithmInfo["fields"] };
+export const customForms: Partial<Record<AlgorithmParams["algorithm"], ComponentType<CustomFormProps>>> = {
   sense: SenseForm,
 };
 

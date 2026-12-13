@@ -1,11 +1,13 @@
-import { type ReactNode, useState, useRef, useEffect, useEffectEvent } from "react";
+import { type ReactNode, useState, useRef } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Columns2, CircleHelp } from "lucide-react";
+import { Columns2 } from "lucide-react";
 import { type Display, fetchWindowStats } from "@/api/client";
 import type { Point } from "./transform";
 import type { Job, Orientation } from "@/types";
 import type { ColormapName } from "./colormaps";
 import { SliceCanvas } from "./SliceCanvas";
+import { useViewerKeys } from "./useViewerKeys";
+import { Hint } from "@/components/ui/tooltip";
 import { ViewerHelp } from "./ViewerHelp";
 import { IndexControl, ViewerToolbar, WindowControls, type Preset } from "./ViewerControls";
 
@@ -41,14 +43,11 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const [offsets, setOffsets] = useState<Partial<Record<Orientation, Point>>>({});
   const [statsBatch, setStatsBatch] = useState(batch);
   const [zoom, updateZoom] = useState(1);
-  const [expanded, setExpanded] = useState(false);
   const [display, setDisplay] = useState<Display>({ component: "magnitude" });
   const [invert, setInvert] = useState(false);
   const [smooth, setSmooth] = useState(false);
   const [overlays, setOverlays] = useState(true);
   const [crosshair, setCrosshair] = useState(true);
-  const [help, setHelp] = useState(false);
-  const [space, setSpace] = useState(false);
   const activeAxis = useRef(0);
   const coils = resultShape.at(-4) ?? 1;
   const stats = useWindowStats(job.id, statsBatch, display);
@@ -90,99 +89,50 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
     if (next >= 0 && next < batchDims[axis]) changeBatch(axis, next);
   }
 
-  const handleKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === " " && event.type === "keyup") {
-      setSpace(false);
-      return;
-    }
-    if (event.type === "keyup" || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented)
-      return;
-    if (help) {
-      if (event.key === "?") setHelp(false);
-      return;
-    }
-    if (
-      event.target instanceof HTMLElement &&
-      event.target.closest("input,select,textarea,[contenteditable=true],[role=menu]")
-    )
-      return;
-    const key = event.key.toLowerCase();
-    if (event.repeat && !key.startsWith("arrow") && key !== " ") return;
-    switch (key) {
-      case " ":
-        if (event.target instanceof HTMLButtonElement && event.target.matches(":focus-visible")) return;
-        setSpace(true);
-        break;
-      case "?":
-        setHelp(true);
-        break;
-      case "escape":
-        setExpanded(false);
-        break;
-      case "a":
-        resetWindows();
-        break;
-      case "i":
-        setInvert(!invert);
-        break;
-      case "f":
-        setExpanded(!expanded);
-        break;
-      case "h":
-        setOverlays(!overlays);
-        break;
-      case "c":
-        setCrosshair(!crosshair);
-        break;
-      case "l":
-        if (is3D) setView(linked ? planes[activeAxis.current] : "linked");
-        break;
-      case "r":
-        setZoom(1);
-        setSmooth(false);
-        resetWindows();
-        setInvert(false);
-        setColormap("gray");
-        setOverlays(true);
-        setCrosshair(true);
-        setPosition(size.map((n) => Math.floor(n / 2)));
-        break;
-      case "arrowup":
-      case "arrowdown": {
-        const delta = key === "arrowup" ? -1 : 1;
-        if (!is3D) step(scrollBatch, delta);
-        else {
-          const axis = linked ? activeAxis.current : planes.indexOf(view);
-          setPosition(
-            position.map((n, i) => (i === axis ? Math.max(0, Math.min(size[i] - 1, n + delta)) : n)),
-          );
-        }
-        break;
-      }
-      case "arrowleft":
-      case "arrowright":
-        step(
-          batchDims.findIndex((n, i) => n > 1 && i !== scrollBatch),
-          key === "arrowleft" ? -1 : 1,
-        );
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
+  function selectComponent(component: Display["component"]) {
+    const coil = coils > 1 && component !== "magnitude" ? (display.coil ?? 0) : display.coil;
+    changeDisplay({ component, coil });
+  }
+
+  function stepSlice(delta: number) {
+    if (!is3D) return step(scrollBatch, delta);
+    const axis = linked ? activeAxis.current : planes.indexOf(view);
+    setPosition(position.map((n, i) => (i === axis ? Math.max(0, Math.min(size[i] - 1, n + delta)) : n)));
+  }
+
+  const frameAxis = batchDims.findIndex((n, i) => n > 1 && i !== scrollBatch);
+  const hasSlices = is3D || batchDims[scrollBatch] > 1;
+  const { space, help, setHelp, expanded, onExpand } = useViewerKeys({
+    zoom,
+    setZoom,
+    autoWindow: resetWindows,
+    invert: () => setInvert(!invert),
+    smooth: () => setSmooth(!smooth),
+    magnitude: () => selectComponent("magnitude"),
+    phase: () => selectComponent("phase"),
+    step: hasSlices ? stepSlice : undefined,
+    stepFrame: frameAxis >= 0 ? (delta) => step(frameAxis, delta) : undefined,
+    extra: {
+      h: () => setOverlays(!overlays),
+      ...(is3D && {
+        c: () => setCrosshair(!crosshair),
+        l: () => setView(linked ? planes[activeAxis.current] : "linked"),
+        "1": () => setView("yx"),
+        "2": () => setView("zx"),
+        "3": () => setView("zy"),
+      }),
+    },
+    reset: () => {
+      setZoom(1);
+      setSmooth(false);
+      resetWindows();
+      setInvert(false);
+      setColormap("gray");
+      setOverlays(true);
+      setCrosshair(true);
+      setPosition(size.map((n) => Math.floor(n / 2)));
+    },
   });
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => handleKey(e);
-    const blur = () => setSpace(false);
-    window.addEventListener("keydown", key);
-    window.addEventListener("keyup", key);
-    window.addEventListener("blur", blur);
-    return () => {
-      window.removeEventListener("keydown", key);
-      window.removeEventListener("keyup", key);
-      window.removeEventListener("blur", blur);
-    };
-  }, []);
 
   function renderPane(current: Job, windowStats: typeof other) {
     let message;
@@ -310,76 +260,59 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           zoom={zoom}
           setZoom={setZoom}
           expanded={expanded}
-          onExpand={() => setExpanded(!expanded)}
-          help={
-            <button
-              className={button}
-              title="Viewer controls (?)"
-              aria-label="Viewer controls"
-              onClick={() => setHelp(true)}
-            >
-              <CircleHelp size={15} />
-            </button>
-          }
+          onExpand={onExpand}
+          onHelp={() => setHelp(true)}
         >
-          <select
-            aria-label="Image component"
-            className="w-24 bg-[var(--color-background)] text-xs py-1"
-            value={display.component}
-            onChange={(event) => {
-              const component = event.target.value as Display["component"];
-              changeDisplay({
-                component,
-                coil: coils > 1 && component !== "magnitude" ? (display.coil ?? 0) : display.coil,
-              });
-            }}
-          >
-            <option value="magnitude">Magnitude</option>
-            <option value="phase">Phase (rad)</option>
-            <option value="real">Real</option>
-            <option value="imaginary">Imaginary</option>
-          </select>
-          {coils > 1 && (
+          <Hint text="Show magnitude, phase, real or imaginary values. Only magnitude can combine coils." keys="M / P">
             <select
-              aria-label="Coil"
-              className="bg-[var(--color-background)] text-xs py-1"
-              value={display.coil ?? "rss"}
-              onChange={(event) =>
-                changeDisplay(
-                  event.target.value === "rss"
-                    ? { component: "magnitude" }
-                    : { ...display, coil: Number(event.target.value) },
-                )
-              }
+              aria-label="Image component"
+              className="w-24 bg-[var(--color-background)] text-xs py-1"
+              value={display.component}
+              onChange={(event) => selectComponent(event.target.value as Display["component"])}
             >
-              <option value="rss">RSS</option>
-              {Array.from({ length: coils }, (_, i) => (
-                <option key={i} value={i}>
-                  Coil {i + 1}
-                </option>
-              ))}
+              <option value="magnitude">Magnitude</option>
+              <option value="phase">Phase (rad)</option>
+              <option value="real">Real</option>
+              <option value="imaginary">Imaginary</option>
             </select>
+          </Hint>
+          {coils > 1 && (
+            <Hint text="RSS combines coil magnitudes. Choose one coil for phase, real or imaginary values.">
+              <select
+                aria-label="Coil"
+                className="bg-[var(--color-background)] text-xs py-1"
+                value={display.coil ?? "rss"}
+                onChange={(event) =>
+                  changeDisplay(
+                    event.target.value === "rss"
+                      ? { component: "magnitude" }
+                      : { ...display, coil: Number(event.target.value) },
+                  )
+                }
+              >
+                <option value="rss">RSS</option>
+                {Array.from({ length: coils }, (_, i) => (
+                  <option key={i} value={i}>
+                    Coil {i + 1}
+                  </option>
+                ))}
+              </select>
+            </Hint>
           )}
           {is3D && (
             <div className="flex gap-1">
-              {planes.map((plane) => (
-                <button
-                  key={plane}
-                  className={button}
-                  aria-pressed={plane === view}
-                  onClick={() => setView(plane)}
-                >
-                  {plane.toUpperCase()}
-                </button>
+              {planes.map((plane, index) => (
+                <Hint key={plane} text={`Show the ${plane.toUpperCase()} plane`} keys={String(index + 1)}>
+                  <button className={button} aria-pressed={plane === view} onClick={() => setView(plane)}>
+                    {plane.toUpperCase()}
+                  </button>
+                </Hint>
               ))}
-              <button
-                className={button}
-                aria-pressed={linked}
-                onClick={() => setView("linked")}
-                title="Inspect the same voxel in all three planes"
-              >
-                <Columns2 size={14} /> Linked
-              </button>
+              <Hint text="Inspect the same voxel in all three planes" keys="L">
+                <button className={button} aria-pressed={linked} onClick={() => setView("linked")}>
+                  <Columns2 size={14} /> Linked
+                </button>
+              </Hint>
             </div>
           )}
           {batchDims.map(
@@ -401,7 +334,14 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
         {renderPane(job, stats)}
         {comparison && renderPane(comparison, other)}
       </div>
-      {help && <ViewerHelp onClose={() => setHelp(false)} />}
+      {help && (
+        <ViewerHelp
+          hasSlices={hasSlices}
+          hasFrames={frameAxis >= 0}
+          mode={is3D ? "volume" : "image"}
+          onClose={() => setHelp(false)}
+        />
+      )}
     </section>
   );
 }

@@ -19,10 +19,12 @@ class SenseParams(DensityCompensationParams, frozen=True):
         default=0.01,
         ge=0,
         allow_inf_nan=False,
-        description="Tikhonov regularization weight",
+        description="Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.",
     )
     iterations: int = Field(
-        default=10, ge=1, description="Number of reconstruction iterations"
+        default=10,
+        ge=1,
+        description="Maximum number of solver steps. More steps can improve convergence but take longer.",
     )
 
 

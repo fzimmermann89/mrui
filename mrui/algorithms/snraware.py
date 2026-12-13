@@ -22,13 +22,18 @@ from mrui.algorithms.iterative import encoding, image_scale
 
 class SnrAwareParams(AlgorithmParamsBase, frozen=True):
     algorithm: Literal["snraware"] = "snraware"
-    iterations: int = Field(default=3, ge=1, title="ADMM iterations")
+    iterations: int = Field(
+        default=3,
+        ge=1,
+        title="ADMM iterations",
+        description="Each iteration denoises the image and fits it back to the measured data.",
+    )
     noise_percent: float = Field(
         default=2.0,
         ge=0.001,
         allow_inf_nan=False,
         title="Noise level (%)",
-        description="Relative to the 99th percentile of the initial image magnitude.",
+        description="Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.",
     )
 
 

@@ -27,8 +27,17 @@ from mrui.algorithms.iterative import encoding, image_scale
 
 
 class RegularizedParams(AlgorithmParamsBase, frozen=True):
-    regularization: float = Field(default=0.005, ge=0, allow_inf_nan=False)
-    iterations: int = Field(default=60, ge=1)
+    regularization: float = Field(
+        default=0.005,
+        ge=0,
+        allow_inf_nan=False,
+        description="Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.",
+    )
+    iterations: int = Field(
+        default=60,
+        ge=1,
+        description="Number of PDHG updates. Increase if the reconstruction has not converged.",
+    )
 
 
 class WaveletParams(RegularizedParams, frozen=True):
@@ -42,7 +51,11 @@ class TvParams(RegularizedParams, frozen=True):
 class TgvParams(RegularizedParams, frozen=True):
     algorithm: Literal["tgv"] = "tgv"
     second_order_ratio: float = Field(
-        default=2.0, ge=0, allow_inf_nan=False, title="Second-order weight ratio"
+        default=2.0,
+        ge=0,
+        allow_inf_nan=False,
+        title="Second-order weight ratio",
+        description="Scales the penalty on changes in the image gradient relative to the first-order penalty.",
     )
 
 

@@ -27,3 +27,15 @@ const TooltipContent = React.forwardRef<
 TooltipContent.displayName = TooltipPrimitive.Content.displayName;
 
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+
+export function Hint({ text, keys, children }: { text: string; keys?: string; children: React.ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent className="max-w-64 leading-relaxed text-pretty" collisionPadding={8}>
+        {text}
+        {keys && <kbd className="ml-2 rounded border px-1.5 py-0.5 font-mono">{keys}</kbd>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

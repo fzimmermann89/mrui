@@ -75,25 +75,32 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
 
     algorithm: str
     model_config = ConfigDict(extra="forbid")
-    device: Literal["cpu", "cuda"] = "cpu"
+    device: Literal["cpu", "cuda"] = Field(
+        default="cpu",
+        description="CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.",
+    )
     prewhitening: Literal["off", "embedded", "upload"] = Field(
-        default="off", title="Noise prewhitening"
+        default="off",
+        title="Noise prewhitening",
+        description="Use noise scans from the input or a separate measurement to reduce correlated noise between coils.",
     )
     noise_filename: str | None = None
     compressed_coils: int = Field(
         default=0,
         ge=0,
         title="Compressed coils",
-        description="Set to 0 to keep all coils.",
+        description="Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.",
     )
     trajectory_calculator: Literal["auto", "ismrmrd", "cartesian", "pypulseq"] = Field(
         default="auto",
         title="Trajectory",
+        description="Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.",
     )
     pulseq_filename: str | None = None
     csm_algorithm: Literal["walsh", "inati", "espirit", "none"] = Field(
         default="walsh",
         title="Coil sensitivity maps",
+        description="Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.",
     )
 
     @model_validator(mode="after")
@@ -107,9 +114,16 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
 
 class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     dcf: Literal["voronoi", "pipe"] = Field(
-        default="voronoi", title="Density compensation"
+        default="voronoi",
+        title="Density compensation",
+        description="Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.",
     )
-    dcf_iterations: int = Field(default=10, ge=1, title="Pipe–Menon iterations")
+    dcf_iterations: int = Field(
+        default=10,
+        ge=1,
+        title="Pipe–Menon iterations",
+        description="More iterations refine density weights and increase preprocessing time.",
+    )
 
 
 def density_weights(kdata: KData, params: DensityCompensationParams) -> DcfData:

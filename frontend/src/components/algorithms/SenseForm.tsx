@@ -1,17 +1,23 @@
 import { useFormContext } from "react-hook-form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import type { CustomFormProps } from "./registry";
+import { SettingLabel } from "@/components/ui/label";
 import type { AlgorithmParams } from "@/types";
 
 type SenseParams = Extract<AlgorithmParams, { algorithm: "sense" }>;
 
-export function SenseForm() {
+export function SenseForm({ fields }: CustomFormProps) {
   const { register } = useFormContext<{ params: SenseParams }>();
 
   return (
     <>
       <div className="space-y-1.5">
-        <Label htmlFor="regularization">Regularization (λ)</Label>
+        <SettingLabel
+          htmlFor="regularization"
+          hint={fields.find((field) => field.key === "regularization")?.description}
+        >
+          Regularization (λ)
+        </SettingLabel>
         <Input
           id="regularization"
           type="number"
@@ -22,7 +28,9 @@ export function SenseForm() {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="iterations">Iterations</Label>
+        <SettingLabel htmlFor="iterations" hint={fields.find((field) => field.key === "iterations")?.description}>
+          Iterations
+        </SettingLabel>
         <Input
           id="iterations"
           type="number"

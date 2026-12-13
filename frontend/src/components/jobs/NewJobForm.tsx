@@ -3,7 +3,7 @@ import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { Upload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Label, SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
@@ -285,7 +285,12 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
           <div className="grid grid-cols-1 gap-x-4 gap-y-3 empty:hidden @sm:grid-cols-2">
             {isPulseqSelected(selectedParams) && (
               <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="pulseq">Pulseq sequence (.seq)</Label>
+                <SettingLabel
+                  htmlFor="pulseq"
+                  hint="Use the sequence that produced this scan. PyPulseq calculates sample coordinates from it."
+                >
+                  Pulseq sequence (.seq)
+                </SettingLabel>
                 <Input
                   id="pulseq"
                   type="file"
@@ -301,7 +306,12 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
 
             {selectedParams?.prewhitening === "upload" && (
               <div className="min-w-0 space-y-1.5 @sm:col-start-2">
-                <Label htmlFor="noise">Noise measurement</Label>
+                <SettingLabel
+                  htmlFor="noise"
+                  hint="Use a noise measurement from the same receiver setup with the same coils in the same order."
+                >
+                  Noise measurement
+                </SettingLabel>
                 <Input
                   id="noise"
                   type="file"
