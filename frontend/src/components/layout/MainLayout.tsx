@@ -7,7 +7,6 @@ interface MainLayoutProps {
   children: ReactNode;
   selectedJobId: string | null;
   onSelectJob: (jobId: string | null) => void;
-  onNewJob: () => void;
 }
 
 type Theme = "light" | "dark" | "system";
@@ -19,23 +18,7 @@ function useTheme() {
   });
 
   useEffect(() => {
-    const root = document.documentElement;
-    
-    const applyTheme = (t: Theme) => {
-      root.classList.remove("light", "dark");
-      root.removeAttribute("data-theme");
-      
-      if (t === "light") {
-        root.classList.add("light");
-        root.setAttribute("data-theme", "light");
-      } else if (t === "dark") {
-        root.classList.add("dark");
-        root.setAttribute("data-theme", "dark");
-      }
-      // "system" - let CSS media query handle it
-    };
-    
-    applyTheme(theme);
+    document.documentElement.style.colorScheme = theme === "system" ? "light dark" : theme;
     localStorage.setItem("theme", theme);
   }, [theme]);
 
@@ -63,63 +46,31 @@ function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) =
   );
 }
 
-export function MainLayout({
-  children,
-  selectedJobId,
-  onSelectJob,
-  onNewJob,
-}: MainLayoutProps) {
+export function MainLayout({ children, selectedJobId, onSelectJob }: MainLayoutProps) {
   const { theme, setTheme } = useTheme();
 
   return (
-    <div className="h-screen flex flex-col bg-[var(--color-background)]">
-      {/* Header - minimal, refined */}
-      <header className="h-11 shrink-0 border-b border-[var(--color-border)] flex items-center justify-between px-3 relative">
-        <div className="flex items-center gap-2">
-          <img 
-            src="https://mrpro.rocks/logo.svg" 
-            className="h-5 w-5" 
-            alt="MRui" 
-          />
-          <h1 className="text-sm font-semibold tracking-tight">MRui</h1>
-        </div>
-        
-        <div className="flex items-center gap-1">
+    <div className="flex h-dvh overflow-hidden bg-[var(--color-background)]">
+      <aside
+        aria-label="Jobs"
+        className="w-64 sidebar-responsive shrink-0 border-r bg-[var(--color-sidebar)] flex flex-col"
+      >
+        <header className="flex h-11 shrink-0 items-center gap-1 px-2.5 border-b">
+          <img src="/logo.svg" className="size-5" alt="" />
+          <h1 className="text-sm font-semibold mr-auto">MRui</h1>
           <ThemeToggle theme={theme} setTheme={setTheme} />
-        </div>
-        
-        {/* Accent line */}
-        <div className="header-accent-line" />
-      </header>
-
-      {/* Main content */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Sidebar */}
-        <aside className="w-64 sidebar-responsive shrink-0 border-r border-[var(--color-sidebar-border)] bg-[var(--color-sidebar)] flex flex-col">
-          {/* Section header */}
-          <div className="section-header">Jobs</div>
-          
-          {/* Job list */}
-          <div className="flex-1 overflow-y-auto px-1">
-            <JobList selectedJobId={selectedJobId} onSelectJob={onSelectJob} />
-          </div>
-          
-          {/* New job button */}
-          <div className="p-2 border-t border-[var(--color-sidebar-border)]">
-            <Button 
-              size="sm" 
-              onClick={onNewJob} 
-              className="w-full gap-1.5 justify-center h-8 text-xs font-medium"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New Job
+          {selectedJobId && (
+            <Button variant="ghost" size="sm" onClick={() => onSelectJob(null)} className="gap-1 px-2">
+              <Plus />
+              <span className="max-sm:sr-only">New job</span>
             </Button>
-          </div>
-        </aside>
-
-        {/* Main area */}
-        <main className="flex-1 overflow-auto">{children}</main>
-      </div>
+          )}
+        </header>
+        <div className="flex-1 overflow-y-auto">
+          <JobList selectedJobId={selectedJobId} onSelectJob={onSelectJob} />
+        </div>
+      </aside>
+      <main className="flex-1 overflow-auto">{children}</main>
     </div>
   );
 }

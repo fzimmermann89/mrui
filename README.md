@@ -85,6 +85,44 @@ torch.save(model.state_dict(), ".weights/snraware_small.pt")
 PYTHON
 ```
 
+## Trying real data
+
+Extract individual `.h5` or `.mrd` scans from the Zenodo archives before upload.
+Start with **Direct reconstruction**. **Automatic** uses the last ISMRMRD HDF5
+measurement's Cartesian encoding if declared, otherwise it reads stored
+coordinates. For Cartesian streams or missing trajectory metadata, select
+**Cartesian** manually. MR2 files always use their own trajectory.
+
+| Sample | What to try |
+| --- | --- |
+| PTB [radial](https://zenodo.org/records/14617082) and [Cartesian](https://zenodo.org/records/15223816) | Compare 24, 96 and 402 spokes, or try iterative SENSE on the integrated mSENSE scan. |
+| [IBT brain](https://zenodo.org/records/18847561) | Open one average and step through the three slices. |
+| [OSI² ONE brain](https://zenodo.org/records/19661402) | Choose **Cartesian** for the partial Fourier scans, then **Linked** for the 3D volume. |
+| [i3M knee](https://zenodo.org/records/20700288) and [Free.Max knee](https://zenodo.org/records/20516472) | Try the PD scans. For Free.Max use the standard raw data without Deep Resolve. |
+
+## Viewing results
+
+Scroll over an image or drag the slider to step through slices. For a 3D volume,
+choose **Linked** and click a point to see the same voxel in all
+three planes. The axes follow the stored image array. Pixel spacing comes from
+the image header. A multi-slice 2D acquisition stays a stack of separate images.
+Use the additional controls to select a contrast, repetition or other index.
+
+Drag horizontally to change window width and vertically to change level.
+Shift-drag a rectangle to window its pixels. The histogram shows the current
+volume or slice stack. **Auto** uses the 1st and 99th percentiles, **Robust**
+uses 0.1 and 99.9, **Full** uses the extrema and **Zero** starts at zero.
+Phase defaults to −π through π radians. Manual limits stay fixed across slices.
+
+Right-drag or Ctrl-scroll to zoom around the pointer. Middle-drag or hold
+Space and drag to pan. Double-click to fit. Press **?** for shortcuts.
+**Smooth** changes display interpolation only. Hover values always come from
+the source pixel.
+
+Magnitude defaults to root-sum-of-squares (RSS). For separate coils, choose
+one coil to inspect its complex values. Switching from RSS to phase, real or
+imaginary selects the first coil.
+
 ## Reconstruction scripts
 
 The worker loads ISMRMRD HDF5, ISMRMRD streams and MR2 k-space files with

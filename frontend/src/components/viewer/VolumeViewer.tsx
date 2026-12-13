@@ -1,407 +1,371 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
-import { fetchSlice, fetchWindowStats } from "@/api/client";
+import { type ReactNode, useState, useRef, useEffect, useEffectEvent } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Columns2, CircleHelp, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
+import { type Display, fetchWindowStats } from "@/api/client";
 import type { Orientation } from "@/types";
-import { ReglCanvas } from "./ReglCanvas";
-import { ViewerControls } from "./ViewerControls";
 import type { ColormapName } from "./colormaps";
+import { SliceCanvas } from "./SliceCanvas";
+import { ViewerHelp } from "./ViewerHelp";
+import { IndexControl, WindowControls, type Preset } from "./ViewerControls";
 
 interface VolumeViewerProps {
   jobId: string;
   resultShape: number[];
+  renderHeader: (controls: ReactNode) => ReactNode;
 }
 
-interface SliceEntry {
-  key: string;
-  index: number;
-  width: number;
-  height: number;
-  data: Float32Array;
-}
+const planes: Orientation[] = ["yx", "zx", "zy"];
+const button =
+  "inline-flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30 aria-pressed:bg-brand aria-pressed:text-white";
 
-interface InflightEntry {
-  controller: AbortController;
-  promise: Promise<SliceEntry | null>;
-}
-
-const SLICE_CACHE_SIZE = 7;
-
-function touchLru<K, V>(map: Map<K, V>, key: K): V | undefined {
-  const value = map.get(key);
-  if (value === undefined) return undefined;
-  map.delete(key);
-  map.set(key, value);
-  return value;
-}
-
-export function VolumeViewer({ jobId, resultShape }: VolumeViewerProps) {
+export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerProps) {
+  const size = resultShape.slice(-3);
   const batchDims = resultShape.slice(0, -4);
-  const spatialDims = resultShape.slice(-3) as [number, number, number];
-  const [zSize, ySize, xSize] = spatialDims;
-
-  const [orientation, setOrientation] = useState<Orientation>("yx");
-  const [batchIndices, setBatchIndices] = useState<number[]>(batchDims.map(() => 0));
-  const [sliceIndex, setSliceIndex] = useState(0);
-  const [vmin, setVmin] = useState(0);
-  const [vmax, setVmax] = useState(1);
+  const [batch, setBatch] = useState(() => batchDims.map(() => 0));
+  const [position, setPosition] = useState(() => size.map((n) => Math.floor(n / 2)));
+  const [view, setView] = useState<Orientation | "linked">(planes[size.indexOf(1)] ?? "yx");
   const [colormap, setColormap] = useState<ColormapName>("gray");
+  const [manual, setManual] = useState<[number, number] | null>(null);
+  const [statsBatch, setStatsBatch] = useState(batch);
+  const [zoom, setZoom] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const [display, setDisplay] = useState<Display>({ component: "magnitude" });
+  const [preset, setPreset] = useState<Preset>("auto");
+  const [invert, setInvert] = useState(false);
+  const [smooth, setSmooth] = useState(false);
+  const [overlays, setOverlays] = useState(true);
+  const [crosshair, setCrosshair] = useState(true);
+  const [help, setHelp] = useState(false);
+  const [space, setSpace] = useState(false);
+  const activeAxis = useRef(0);
+  const coils = resultShape.at(-4) ?? 1;
+  const stats = useQuery({
+    queryKey: ["window", jobId, display, statsBatch],
+    queryFn: ({ signal }) => fetchWindowStats(jobId, statsBatch, display, signal),
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+  const labels = stats.data?.batch_labels ?? [];
+  const spacing = stats.data?.spacing ?? [1, 1, 1];
+  const low = stats.data?.p01 ?? 0;
+  const high = stats.data?.p99 ?? 1;
+  const autoRange: [number, number] = display.component === "phase" ? [-Math.PI, Math.PI] : [low, high];
+  const ranges: Record<Preset, [number, number]> = {
+    auto: autoRange,
+    full: stats.data?.extent ?? autoRange,
+    robust: stats.data?.robust ?? autoRange,
+    zero: [0, stats.data?.robust[1] || high],
+  };
+  const windowRange = manual ?? ranges[preset];
+  const linked = view === "linked";
+  const stackAxis = labels.indexOf("Slice");
+  const is3D = size.every((n) => n > 1);
+  const scrollBatch = !is3D && stackAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
+  const activePlanes = linked ? planes : [view];
 
-  const [displayedSlice, setDisplayedSlice] = useState<SliceEntry | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  function changeBatch(axis: number, index: number) {
+    const next = batch.map((value, i) => (i === axis ? index : value));
+    setBatch(next);
+    if (axis !== stackAxis) setStatsBatch(next.map((v, i) => (i === stackAxis ? 0 : v)));
+  }
 
-  const pendingUpdate = useRef(false);
-  const cacheRef = useRef<Map<string, SliceEntry>>(new Map());
-  const inflightRef = useRef<Map<string, InflightEntry>>(new Map());
-  const contextTokenRef = useRef(0);
-  const targetIndexRef = useRef(0);
+  function selectPreset(next: Preset = "auto") {
+    setManual(null);
+    setPreset(next);
+    if (stats.isError) void stats.refetch();
+  }
 
-  const getScrollAxis = useCallback(
-    (orient: Orientation): { axis: "z" | "y" | "x"; max: number } => {
-      switch (orient) {
-        case "zy":
-          return { axis: "x", max: xSize };
-        case "zx":
-          return { axis: "y", max: ySize };
-        case "yx":
-          return { axis: "z", max: zSize };
-      }
-      return { axis: "z", max: zSize };
-    },
-    [xSize, ySize, zSize]
-  );
+  function changeDisplay(next: Display) {
+    setDisplay(next);
+    selectPreset();
+  }
 
-  const contextKey = useMemo(
-    () => `${jobId}|${orientation}|${batchIndices.join(",")}`,
-    [jobId, orientation, batchIndices]
-  );
+  function step(axis: number, delta: number) {
+    if (axis < 0) return;
+    const next = batch[axis] + delta;
+    if (next >= 0 && next < batchDims[axis]) changeBatch(axis, next);
+  }
 
-  const makeSliceKey = useCallback(
-    (index: number) => `${jobId}|${orientation}|${batchIndices.join(",")}|${index}`,
-    [jobId, orientation, batchIndices]
-  );
-
-  const clearTransientState = useCallback(() => {
-    cacheRef.current.clear();
-    for (const entry of inflightRef.current.values()) {
-      entry.controller.abort();
+  const handleKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key === " " && event.type === "keyup") {
+      setSpace(false);
+      return;
     }
-    inflightRef.current.clear();
-  }, []);
-
-  const cacheSlice = useCallback((entry: SliceEntry) => {
-    const cache = cacheRef.current;
-    cache.delete(entry.key);
-    cache.set(entry.key, entry);
-    while (cache.size > SLICE_CACHE_SIZE) {
-      const oldestKey = cache.keys().next().value;
-      if (typeof oldestKey !== "string") break;
-      cache.delete(oldestKey);
+    if (event.type === "keyup" || event.ctrlKey || event.altKey || event.metaKey || event.defaultPrevented)
+      return;
+    if (help) {
+      if (event.key === "?") setHelp(false);
+      return;
     }
-  }, []);
-
-  const loadSlice = useCallback(
-    (index: number, token: number): Promise<SliceEntry | null> => {
-      const scrollMax = getScrollAxis(orientation).max;
-      if (index < 0 || index >= scrollMax) return Promise.resolve(null);
-
-      const key = makeSliceKey(index);
-      const cached = touchLru(cacheRef.current, key);
-      if (cached) return Promise.resolve(cached);
-
-      const existing = inflightRef.current.get(key);
-      if (existing) return existing.promise;
-
-      const controller = new AbortController();
-
-      const promise = (async (): Promise<SliceEntry | null> => {
-        try {
-          const { data, metadata } = await fetchSlice(
-            jobId,
-            orientation,
-            index,
-            batchIndices,
-            controller.signal
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("input,select,textarea,[contenteditable=true],[role=menu]")
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (event.repeat && !key.startsWith("arrow") && key !== " ") return;
+    switch (key) {
+      case " ":
+        if (event.target instanceof HTMLButtonElement && event.target.matches(":focus-visible")) return;
+        setSpace(true);
+        break;
+      case "?":
+        setHelp(true);
+        break;
+      case "escape":
+        setExpanded(false);
+        break;
+      case "a":
+        selectPreset();
+        break;
+      case "i":
+        setInvert(!invert);
+        break;
+      case "f":
+        setExpanded(!expanded);
+        break;
+      case "h":
+        setOverlays(!overlays);
+        break;
+      case "c":
+        setCrosshair(!crosshair);
+        break;
+      case "l":
+        if (is3D) setView(linked ? planes[activeAxis.current] : "linked");
+        break;
+      case "r":
+        setZoom(1);
+        setSmooth(false);
+        selectPreset();
+        setInvert(false);
+        setColormap("gray");
+        setOverlays(true);
+        setCrosshair(true);
+        setPosition(size.map((n) => Math.floor(n / 2)));
+        break;
+      case "arrowup":
+      case "arrowdown": {
+        const delta = key === "arrowup" ? -1 : 1;
+        if (!is3D) step(scrollBatch, delta);
+        else {
+          const axis = linked ? activeAxis.current : planes.indexOf(view);
+          setPosition(
+            position.map((n, i) => (i === axis ? Math.max(0, Math.min(size[i] - 1, n + delta)) : n)),
           );
-          if (contextTokenRef.current !== token) return null;
-
-          const entry: SliceEntry = {
-            key,
-            index,
-            width: metadata.shape[1],
-            height: metadata.shape[0],
-            data,
-          };
-          cacheSlice(entry);
-          return entry;
-        } catch (err) {
-          if ((err as Error).name === "AbortError") return null;
-          throw err;
-        } finally {
-          inflightRef.current.delete(key);
         }
-      })();
-
-      inflightRef.current.set(key, { controller, promise });
-      return promise;
-    },
-    [batchIndices, cacheSlice, getScrollAxis, jobId, makeSliceKey, orientation]
-  );
-
-  const requestSliceSet = useCallback(
-    async (targetIndex: number) => {
-      const token = contextTokenRef.current;
-      targetIndexRef.current = targetIndex;
-      const scrollMax = getScrollAxis(orientation).max;
-      const prefetchOrder = [
-        targetIndex,
-        targetIndex + 1,
-        targetIndex - 1,
-        targetIndex + 2,
-        targetIndex - 2,
-      ].filter((idx) => idx >= 0 && idx < scrollMax);
-
-      const desiredKeys = new Set(prefetchOrder.map((idx) => makeSliceKey(idx)));
-
-      for (const [key, entry] of inflightRef.current.entries()) {
-        if (!desiredKeys.has(key)) {
-          entry.controller.abort();
-          inflightRef.current.delete(key);
-        }
+        break;
       }
-
-      const immediateKey = makeSliceKey(targetIndex);
-      const cachedTarget = touchLru(cacheRef.current, immediateKey);
-      if (cachedTarget) {
-        setDisplayedSlice(cachedTarget);
-        setIsLoading(false);
-      }
-
-      // Load target slice first (highest priority)
-      try {
-        const targetEntry = await loadSlice(targetIndex, token);
-        if (targetEntry && targetIndex === targetIndexRef.current && token === contextTokenRef.current) {
-          setDisplayedSlice(targetEntry);
-          setIsLoading(false);
-        }
-      } catch (err) {
-        if (token === contextTokenRef.current && targetIndex === targetIndexRef.current) {
-          setError((err as Error).message);
-          setIsLoading(false);
-        }
+      case "arrowleft":
+      case "arrowright":
+        step(
+          batchDims.findIndex((n, i) => n > 1 && i !== scrollBatch),
+          key === "arrowleft" ? -1 : 1,
+        );
+        break;
+      default:
         return;
-      }
-
-      // Prefetch neighbors in parallel (bounded by browser connection limits)
-      const neighbors = prefetchOrder.slice(1);
-      await Promise.allSettled(neighbors.map((idx) => loadSlice(idx, token)));
-    },
-    [getScrollAxis, loadSlice, makeSliceKey, orientation]
-  );
-
+    }
+    event.preventDefault();
+  });
   useEffect(() => {
-    contextTokenRef.current += 1;
-    const token = contextTokenRef.current;
-    clearTransientState();
-    setError(null);
-    setIsLoading(true);
-    setDisplayedSlice(null);
-    void requestSliceSet(0);
-
-    const controller = new AbortController();
-    void fetchWindowStats(jobId, batchIndices, controller.signal)
-      .then((stats) => {
-        if (contextTokenRef.current !== token) return;
-        setVmin(stats.p01);
-        setVmax(stats.p99);
-      })
-      .catch(() => {
-        // window stats are best-effort; slice loading handles real errors
-      });
-
+    const key = (e: KeyboardEvent) => handleKey(e);
+    const blur = () => setSpace(false);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    window.addEventListener("blur", blur);
     return () => {
-      controller.abort();
-      clearTransientState();
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+      window.removeEventListener("blur", blur);
     };
-  }, [contextKey, clearTransientState, requestSliceSet, jobId, batchIndices]);
-
-  useEffect(() => {
-    void requestSliceSet(sliceIndex);
-  }, [sliceIndex, requestSliceSet]);
-
-  const handleOrientationChange = useCallback(
-    (o: Orientation) => {
-      setOrientation(o);
-      setSliceIndex(0);
-    },
-    []
-  );
-
-  const setSliceIndexClamped = useCallback(
-    (next: number) => {
-      const { max } = getScrollAxis(orientation);
-      setSliceIndex(Math.max(0, Math.min(next, max - 1)));
-    },
-    [getScrollAxis, orientation]
-  );
-
-  const handleOdometerScroll = useCallback(
-    (delta: number) => {
-      if (pendingUpdate.current) return;
-      pendingUpdate.current = true;
-
-      requestAnimationFrame(() => {
-        pendingUpdate.current = false;
-
-        const scrollInfo = getScrollAxis(orientation);
-        const scrollMaxes = [...batchDims, scrollInfo.max];
-        const scrollValues = [...batchIndices, sliceIndex];
-
-        let carry = delta > 0 ? 1 : -1;
-        const newValues = [...scrollValues];
-
-        for (let i = newValues.length - 1; i >= 0 && carry !== 0; i--) {
-          newValues[i] += carry;
-          if (newValues[i] >= scrollMaxes[i]) {
-            newValues[i] = 0;
-            carry = 1;
-          } else if (newValues[i] < 0) {
-            newValues[i] = scrollMaxes[i] - 1;
-            carry = -1;
-          } else {
-            carry = 0;
-          }
-        }
-
-        const nextBatch = newValues.slice(0, batchDims.length);
-        const nextSlice = newValues[newValues.length - 1];
-        const batchChanged = nextBatch.some((value, index) => value !== batchIndices[index]);
-        if (batchChanged) setBatchIndices(nextBatch);
-        setSliceIndexClamped(nextSlice);
-      });
-    },
-    [batchDims, batchIndices, getScrollAxis, orientation, sliceIndex, setSliceIndexClamped]
-  );
-
-  const handleAxisScroll = useCallback(
-    (axisIndex: number, delta: number) => {
-      if (pendingUpdate.current) return;
-      pendingUpdate.current = true;
-
-      requestAnimationFrame(() => {
-        pendingUpdate.current = false;
-        const scrollInfo = getScrollAxis(orientation);
-        const scrollMaxes = [...batchDims, scrollInfo.max];
-
-        if (axisIndex < batchDims.length) {
-          const next = [...batchIndices];
-          next[axisIndex] = Math.max(
-            0,
-            Math.min(next[axisIndex] + (delta > 0 ? 1 : -1), scrollMaxes[axisIndex] - 1)
-          );
-          setBatchIndices(next);
-          return;
-        }
-
-        setSliceIndexClamped(sliceIndex + (delta > 0 ? 1 : -1));
-      });
-    },
-    [batchDims, batchIndices, getScrollAxis, orientation, sliceIndex, setSliceIndexClamped]
-  );
-
-  const handleAxisValueChange = useCallback(
-    (axisIndex: number, value: number) => {
-      if (axisIndex < batchDims.length) {
-        const next = [...batchIndices];
-        next[axisIndex] = Math.max(0, Math.min(value, batchDims[axisIndex] - 1));
-        setBatchIndices(next);
-      } else {
-        setSliceIndexClamped(value);
-      }
-    },
-    [batchDims, batchIndices, setSliceIndexClamped]
-  );
-
-  if (isLoading) {
-    return (
-      <div className="h-full flex items-center justify-center gradient-mesh">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-[var(--color-accent)]" />
-          <span className="text-sm text-[var(--color-muted-foreground)]">Loading volume...</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="h-full flex items-center justify-center gradient-mesh">
-        <div className="flex flex-col items-center gap-2 text-center px-4">
-          <div className="w-10 h-10 rounded-full bg-[var(--color-destructive)]/10 flex items-center justify-center">
-            <span className="text-[var(--color-destructive)] text-lg">!</span>
-          </div>
-          <span className="text-[var(--color-destructive)] text-sm">{error}</span>
-        </div>
-      </div>
-    );
-  }
-
-  const scrollInfo = getScrollAxis(orientation);
-  
-  const dimensionLabel = `${xSize}×${ySize}×${zSize}`;
-  const sliceLabel = `${scrollInfo.axis.toUpperCase()}:${sliceIndex + 1}/${scrollInfo.max}`;
+  }, []);
 
   return (
-    <div className="h-full relative gradient-mesh">
-      <div className="absolute top-4 left-4 z-10 pointer-events-none">
-        <div className="text-[10px] font-mono text-[var(--color-muted-foreground)] opacity-70">
-          {dimensionLabel}
+    <section
+      className={`flex flex-col bg-black ${expanded ? "fixed inset-0 z-50" : "relative h-full"}`}
+      aria-label="Image viewer"
+    >
+      {renderHeader(
+        <div className="flex items-center flex-wrap gap-2 max-w-full text-[var(--color-foreground)]">
+          <select
+            aria-label="Image component"
+            className="bg-[var(--color-background)] text-xs py-1"
+            value={display.component}
+            onChange={(event) => {
+              const component = event.target.value as Display["component"];
+              changeDisplay({
+                component,
+                coil: coils > 1 && component !== "magnitude" ? (display.coil ?? 0) : display.coil,
+              });
+            }}
+          >
+            <option value="magnitude">Magnitude</option>
+            <option value="phase">Phase (rad)</option>
+            <option value="real">Real</option>
+            <option value="imaginary">Imaginary</option>
+          </select>
+          {coils > 1 && (
+            <select
+              aria-label="Coil"
+              className="bg-[var(--color-background)] text-xs py-1"
+              value={display.coil ?? "rss"}
+              onChange={(event) =>
+                changeDisplay(
+                  event.target.value === "rss"
+                    ? { component: "magnitude" }
+                    : { ...display, coil: Number(event.target.value) },
+                )
+              }
+            >
+              <option value="rss">RSS</option>
+              {Array.from({ length: coils }, (_, i) => (
+                <option key={i} value={i}>
+                  Coil {i + 1}
+                </option>
+              ))}
+            </select>
+          )}
+          {is3D && (
+            <div className="flex gap-1">
+              {planes.map((plane) => (
+                <button
+                  key={plane}
+                  className={button}
+                  aria-pressed={plane === view}
+                  onClick={() => setView(plane)}
+                >
+                  {plane.toUpperCase()}
+                </button>
+              ))}
+              <button
+                className={button}
+                aria-pressed={linked}
+                onClick={() => setView("linked")}
+                title="Inspect the same voxel in all three planes"
+              >
+                <Columns2 size={14} /> Linked
+              </button>
+            </div>
+          )}
+          {batchDims.map(
+            (count, axis) =>
+              count > 1 &&
+              (is3D || axis !== scrollBatch) && (
+                <IndexControl
+                  key={axis}
+                  label={labels[axis] ?? `Dim ${axis + 1}`}
+                  count={count}
+                  index={batch[axis]}
+                  onChange={(i) => changeBatch(axis, i)}
+                />
+              ),
+          )}
+          <div className="ml-auto flex items-center gap-0.5">
+            <button
+              className={button}
+              title="Zoom out"
+              disabled={zoom === 1}
+              onClick={() => setZoom(Math.max(1, zoom / 1.5))}
+            >
+              <ZoomOut size={15} />
+            </button>
+            <button className={button} title="Fit image" onClick={() => setZoom(1)}>
+              {zoom === 1 ? "Fit" : `${+zoom.toFixed(2)}×`}
+            </button>
+            <button
+              className={button}
+              title="Zoom in"
+              disabled={zoom >= 16}
+              onClick={() => setZoom(Math.min(16, zoom * 1.5))}
+            >
+              <ZoomIn size={15} />
+            </button>
+            <button
+              className={button}
+              title="Viewer controls (?)"
+              aria-label="Viewer controls"
+              onClick={() => setHelp(true)}
+            >
+              <CircleHelp size={15} />
+            </button>
+            <button
+              className={button}
+              title={expanded ? "Exit full view (Esc)" : "Expand viewer"}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
+            </button>
+          </div>
+        </div>,
+      )}
+      <div className="relative flex flex-1 min-h-0 bg-black text-slate-200 [color-scheme:dark] @container">
+        <div
+          className={`grid flex-1 min-w-0 min-h-0 gap-px bg-white/10 ${linked ? "grid-cols-2 grid-rows-2 md:grid-cols-[1.65fr_1fr]" : "grid-cols-1 grid-rows-1"}`}
+        >
+          {activePlanes.map((plane) => {
+            const axis = planes.indexOf(plane);
+            const stack = !is3D && scrollBatch >= 0;
+            return (
+              <SliceCanvas
+                key={plane}
+                display={display}
+                onActivate={() => {
+                  activeAxis.current = axis;
+                }}
+                onZoom={setZoom}
+                onWindow={setManual}
+                smooth={smooth}
+                invert={invert}
+                overlays={overlays}
+                crosshair={crosshair}
+                space={space}
+                jobId={jobId}
+                orientation={plane}
+                batch={batch}
+                position={position}
+                spacing={spacing}
+                dimensions={!linked || axis === 0 ? size : undefined}
+                showSpacing={!!stats.data}
+                linked={linked}
+                onPosition={setPosition}
+                zoom={zoom}
+                colormap={colormap}
+                windowRange={windowRange}
+                axis={axis}
+                navigation={{
+                  label: stack ? (labels[scrollBatch] ?? `Dim ${scrollBatch + 1}`) : "ZYX"[axis],
+                  index: stack ? batch[scrollBatch] : position[axis],
+                  count: stack ? batchDims[scrollBatch] : size[axis],
+                  onChange: (i) =>
+                    stack
+                      ? changeBatch(scrollBatch, i)
+                      : setPosition(position.map((v, j) => (j === axis ? i : v))),
+                }}
+              />
+            );
+          })}
         </div>
-      </div>
-
-      <div className="absolute top-4 right-4 z-10 pointer-events-none">
-        <div className="text-[10px] font-mono text-[var(--color-muted-foreground)] opacity-70">
-          {sliceLabel}
-        </div>
-      </div>
-
-      <div className="absolute inset-0 pointer-events-none" style={{
-        background: "radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.4) 100%)",
-        opacity: 0.3,
-      }} />
-
-      <div className="absolute inset-4 bottom-20 rounded-lg overflow-hidden ring-1 ring-white/5">
-        {displayedSlice && (
-          <ReglCanvas
-            sliceData={displayedSlice.data}
-            width={displayedSlice.width}
-            height={displayedSlice.height}
-            sliceIndex={displayedSlice.index}
-            vmin={vmin}
-            vmax={vmax}
-            colormap={colormap}
-            onWheelSlice={handleOdometerScroll}
-          />
+        <WindowControls
+          range={windowRange}
+          colormap={colormap}
+          onColormap={setColormap}
+          onChange={setManual}
+          stats={stats.data}
+          invert={invert}
+          onInvert={() => setInvert(!invert)}
+          smooth={smooth}
+          onSmooth={() => setSmooth(!smooth)}
+          magnitude={display.component === "magnitude"}
+          preset={manual ? "manual" : preset}
+          onPreset={selectPreset}
+        />
+        {stats.isError && (
+          <span role="alert" className="absolute top-2 left-3 text-xs text-amber-300">
+            Auto window unavailable
+          </span>
         )}
       </div>
-
-      <ViewerControls
-        orientation={orientation}
-        onOrientationChange={handleOrientationChange}
-        batchDims={batchDims}
-        batchIndices={batchIndices}
-        spatialScrollAxis={scrollInfo.axis}
-        spatialScrollMax={scrollInfo.max}
-        spatialScrollIndex={sliceIndex}
-        vmin={vmin}
-        vmax={vmax}
-        colormap={colormap}
-        onColormapChange={setColormap}
-        onVminChange={setVmin}
-        onVmaxChange={setVmax}
-        onAxisScroll={handleAxisScroll}
-        onAxisValueChange={handleAxisValueChange}
-      />
-    </div>
+      {help && <ViewerHelp onClose={() => setHelp(false)} />}
+    </section>
   );
 }

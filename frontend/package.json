@@ -28,7 +28,6 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.71.1",
-    "regl": "^2.1.1",
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
