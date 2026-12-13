@@ -152,11 +152,33 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   };
 
   return (
-    <div className="max-w-lg mx-auto p-5">
-      <h2 className="text-lg font-semibold mb-6">New reconstruction</h2>
-
+    <div className="@container max-w-xl mx-auto p-4">
       <FormProvider {...methods}>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+          <div className="flex flex-col gap-2 @sm:flex-row @sm:items-center @sm:justify-between">
+            <h2 className="text-lg font-semibold">New reconstruction</h2>
+            <Button
+              type="submit"
+              disabled={
+                !!link ||
+                (!file && !source) ||
+                !algorithmInfo ||
+                createJob.isPending ||
+                !selectedParams
+              }
+              className="w-full @sm:w-44"
+            >
+              {createJob.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                  Submitting...
+                </>
+              ) : (
+                "Run reconstruction"
+              )}
+            </Button>
+          </div>
+
           {source ? (
             <p className="truncate text-sm" title={source.input_filename}>{source.input_filename}</p>
           ) : (
@@ -178,7 +200,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 className={cn(
-                  "flex items-center justify-center gap-2 w-full border border-dashed rounded-md py-6 px-3 text-sm hover:border-brand",
+                  "flex items-center justify-center gap-2 w-full border border-dashed rounded-md p-3 text-sm hover:border-brand",
                   isDragging ? "border-brand bg-brand/5" : "border-[var(--color-input)]",
                 )}
               >
@@ -187,6 +209,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
               </button>
               <div className="mt-2 flex gap-2">
                 <Input
+                  className="min-w-0"
                   aria-label="Public Zenodo file link"
                   placeholder="Or paste a public Zenodo file link"
                   value={link}
@@ -205,6 +228,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                 <Button
                   type="button"
                   variant="outline"
+                  className="w-20 shrink-0"
                   disabled={!link || createJob.isPending}
                   onClick={() => download ? download.abort() : loadZenodo()}
                 >
@@ -243,7 +267,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
               </SelectContent>
             </Select>
             {algorithmInfo && (
-              <p className="text-xs text-[var(--color-muted-foreground)]">{algorithmInfo.description}</p>
+              <p className="min-h-8 text-xs text-[var(--color-muted-foreground)]">{algorithmInfo.description}</p>
             )}
             {algorithms.length === 0 && !algorithmsLoading && (
               <p className="text-xs text-[var(--color-muted-foreground)]">No algorithms available</p>
@@ -258,58 +282,39 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
             />
           )}
 
-          {isPulseqSelected(selectedParams) && (
-            <div className="space-y-1.5">
-              <Label htmlFor="pulseq">Pulseq sequence (.seq)</Label>
-              {source?.params.pulseq_filename && (
-                <p className="text-xs break-all">Using {source.params.pulseq_filename} unless replaced below</p>
-              )}
-              <Input
-                id="pulseq"
-                type="file"
-                accept=".seq"
-                required={!source?.params.pulseq_filename}
-                {...register("pulseq", { shouldUnregister: true })}
-              />
-            </div>
-          )}
-
-          {selectedParams?.prewhitening === "upload" && (
-            <div className="space-y-1.5">
-              <Label htmlFor="noise">Noise measurement (ISMRMRD or MR2)</Label>
-              {source?.params.noise_filename && (
-                <p className="text-xs break-all">Using {source.params.noise_filename} unless replaced below</p>
-              )}
-              <Input
-                id="noise"
-                type="file"
-                accept=".h5,.ismrmrd,.mrd,.mr2"
-                required={!source?.params.noise_filename}
-                {...register("noise", { shouldUnregister: true })}
-              />
-            </div>
-          )}
-
-          <Button
-            type="submit"
-            disabled={
-              !!link ||
-              (!file && !source) ||
-              !algorithmInfo ||
-              createJob.isPending ||
-              !selectedParams
-            }
-            className="w-full"
-          >
-            {createJob.isPending ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Submitting...
-              </>
-            ) : (
-              "Run reconstruction"
+          <div className="grid grid-cols-1 gap-x-4 gap-y-3 empty:hidden @sm:grid-cols-2">
+            {isPulseqSelected(selectedParams) && (
+              <div className="min-w-0 space-y-1.5">
+                <Label htmlFor="pulseq">Pulseq sequence (.seq)</Label>
+                <Input
+                  id="pulseq"
+                  type="file"
+                  accept=".seq"
+                  required={!source?.params.pulseq_filename}
+                  {...register("pulseq", { shouldUnregister: true })}
+                />
+                {source?.params.pulseq_filename && (
+                  <p className="text-xs break-all">Using {source.params.pulseq_filename} unless replaced</p>
+                )}
+              </div>
             )}
-          </Button>
+
+            {selectedParams?.prewhitening === "upload" && (
+              <div className="min-w-0 space-y-1.5 @sm:col-start-2">
+                <Label htmlFor="noise">Noise measurement</Label>
+                <Input
+                  id="noise"
+                  type="file"
+                  accept=".h5,.ismrmrd,.mrd,.mr2"
+                  required={!source?.params.noise_filename}
+                  {...register("noise", { shouldUnregister: true })}
+                />
+                {source?.params.noise_filename && (
+                  <p className="text-xs break-all">Using {source.params.noise_filename} unless replaced</p>
+                )}
+              </div>
+            )}
+          </div>
 
           {createJob.isError && (
             <p className="text-sm text-[var(--color-destructive)] text-center">
