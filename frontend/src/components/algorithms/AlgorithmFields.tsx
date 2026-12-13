@@ -1,6 +1,6 @@
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AlgorithmInfo } from "@/types";
 import { customForms, optionLabel } from "./registry";
@@ -24,7 +24,16 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
     const numeric = type === "integer" || type === "number";
     return (
       <div key={key} className="min-w-0 space-y-1.5">
-        <Label htmlFor={name}>{title}</Label>
+        <SettingLabel
+          htmlFor={name}
+          hint={
+            embeddedTrajectory && key === "trajectory_calculator"
+              ? "MR2 files already contain the sample coordinates."
+              : description
+          }
+        >
+          {title}
+        </SettingLabel>
         {embeddedTrajectory && key === "trajectory_calculator" ? (
           <Input id={name} value="From MR2 file" readOnly />
         ) : choices ? (
@@ -59,7 +68,6 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
             {...register(name, { valueAsNumber: numeric })}
           />
         )}
-        {description && <p className="text-xs text-[var(--color-muted-foreground)]">{description}</p>}
       </div>
     );
   }
@@ -69,7 +77,7 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
       {shared.map(renderField)}
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
-          {CustomForm ? <CustomForm /> : specific.map(renderField)}
+          {CustomForm ? <CustomForm fields={specific} /> : specific.map(renderField)}
         </div>
       )}
       {dcf === "pipe" && iterations && renderField(iterations)}

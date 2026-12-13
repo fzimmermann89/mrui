@@ -1,7 +1,10 @@
-import { useEffect, useEffectEvent, type ReactNode, useMemo, useState } from "react";
+import { useEffect, type ReactNode, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { IndexControl, ViewerToolbar, WindowControls, type Preset } from "./ViewerControls";
+import { ViewerHelp } from "./ViewerHelp";
+import { useViewerKeys } from "./useViewerKeys";
+import { Hint } from "@/components/ui/tooltip";
 import { useImageGestures } from "./useImageGestures";
 import { fetchSamples } from "./trajectorySamples";
 import { TrajectoryView } from "./TrajectoryView";
@@ -152,7 +155,6 @@ function PlaneView({
   const [phase, setPhase] = useState(false);
   const trajectory = layout === "trajectory" && !plane.cartesian;
   const samples = "center" in plane ? plane : null;
-  const [expanded, setExpanded] = useState(false);
   const [colormap, setColormap] = useState<ColormapName>("gray");
   const [invert, setInvert] = useState(false);
   const [smooth, setSmooth] = useState(false);
@@ -168,7 +170,6 @@ function PlaneView({
           : stats.extent;
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState<Point>([0, 0]);
-  const [space, setSpace] = useState(false);
   const coil = indices.length - 2;
   const [axis, setAxis] = useState(() =>
     plane.shape[coil] > 1 ? coil : plane.shape.slice(0, -2).findIndex((size) => size > 1),
@@ -185,56 +186,43 @@ function PlaneView({
   }));
   const navigation = controls[axis] ?? controls[coil];
 
-  const handleKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-    const target = event.target;
-    if (
-      !(target instanceof HTMLElement) ||
-      target.closest("select,textarea,[contenteditable=true],[role=menu]")
-    )
-      return;
-    const editing = target instanceof HTMLInputElement;
-    if (!editing) {
-      if (event.key === "Escape") setExpanded(false);
-      if (event.key === "f") setExpanded(!expanded);
-      if (event.key === "i") setInvert(!invert);
-      if (event.key === "a") changeRange("auto");
-    }
-    if (trajectory) return;
+  function selectPhase(next: boolean) {
+    setPhase(next);
+    changeRange("full");
+  }
 
-    if (event.key === " " && !editing && !target.matches("button:focus-visible")) {
-      event.preventDefault();
-      setSpace(true);
-      return;
-    }
-    const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
-    if (!vertical && event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    if (editing && (!vertical || !target.closest("[data-axis]"))) return;
-    const secondary =
-      controls[coil + 1].count > 1 && axis !== coil + 1
-        ? controls[coil + 1]
-        : controls.find((c) => c !== navigation && c.count > 1);
-    const control = vertical ? navigation : (secondary ?? navigation);
-    const delta = event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1;
+  const secondary =
+    controls[coil + 1].count > 1 && axis !== coil + 1
+      ? controls[coil + 1]
+      : controls.find((c) => c !== navigation && c.count > 1);
+
+  function step(control: typeof navigation, delta: number) {
     const next = control.index + delta;
     if (next >= 0 && next < control.count) control.onChange(next);
-    event.preventDefault();
-  });
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => handleKey(event);
-    const clear = () => setSpace(false);
-    const up = (event: KeyboardEvent) => {
-      if (event.key === " ") clear();
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", clear);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", clear);
-    };
-  }, []);
+  }
+
+  const { space, help, setHelp, expanded, onExpand } = useViewerKeys(
+    trajectory
+      ? null
+      : {
+          zoom,
+          setZoom: changeZoom,
+          autoWindow: () => changeRange("auto"),
+          invert: () => setInvert(!invert),
+          smooth: () => setSmooth(!smooth),
+          magnitude: () => selectPhase(false),
+          phase: () => selectPhase(true),
+          step: navigation.count > 1 ? (delta) => step(navigation, delta) : undefined,
+          stepFrame: navigation.count > 1 ? (delta) => step(secondary ?? navigation, delta) : undefined,
+          reset: () => {
+            changeZoom(1);
+            changeRange("full");
+            setInvert(false);
+            setSmooth(false);
+            setColormap("gray");
+          },
+        },
+  );
 
   function changeZoom(next: number) {
     if (next === 1) setOffset([0, 0]);
@@ -289,29 +277,27 @@ function PlaneView({
           zoom={zoom}
           setZoom={changeZoom}
           expanded={expanded}
-          onExpand={() => setExpanded(!expanded)}
+          onExpand={onExpand}
+          onHelp={() => setHelp(true)}
           hideZoom={trajectory}
         >
-          <select
-            aria-label="K-space component"
-            disabled={trajectory}
-            title="Magnitude in dB relative to the plane peak, phase in radians"
-            className="w-24 bg-[var(--color-background)] text-xs py-1 disabled:opacity-40"
-            value={phase ? "phase" : "magnitude"}
-            onChange={(event) => {
-              setPhase(event.target.value === "phase");
-              changeRange("full");
-            }}
-          >
-            <option value="magnitude">Magnitude</option>
-            <option value="phase">Phase (rad)</option>
-          </select>
+          <Hint text="Magnitude in dB relative to the plane peak, or phase in radians" keys="M / P">
+            <select
+              aria-label="K-space component"
+              disabled={trajectory}
+              className="w-24 bg-[var(--color-background)] text-xs py-1 disabled:opacity-40"
+              value={phase ? "phase" : "magnitude"}
+              onChange={(event) => selectPhase(event.target.value === "phase")}
+            >
+              <option value="magnitude">Magnitude</option>
+              <option value="phase">Phase (rad)</option>
+            </select>
+          </Hint>
           {[coil, coil + 1, ...indices.slice(0, -2).map((_, i) => i)].map(
             (i) =>
               controls[i].count > 1 && (
                 <fieldset
                   key={i}
-                  data-axis={i}
                   disabled={trajectory && i === coil}
                   onFocus={() => setAxis(i)}
                   onWheelCapture={() => setAxis(i)}
@@ -322,21 +308,31 @@ function PlaneView({
               ),
           )}
           {!plane.cartesian && (
-            <select
-              aria-label="K-space layout"
-              className="w-24 bg-[var(--color-background)] text-xs py-1"
-              value={layout}
-              onChange={(event) => {
-                setLayout(event.target.value as Layout);
-                changeZoom(1);
-              }}
-            >
-              <option value="readouts">Readouts</option>
-              <option value="samples">Samples</option>
-              <option value="trajectory">Trajectory</option>
-            </select>
+            <Hint text="Readouts follow acquisition order. Samples use kx and ky positions. Trajectory shows the paths alone.">
+              <select
+                aria-label="K-space layout"
+                className="w-24 bg-[var(--color-background)] text-xs py-1"
+                value={layout}
+                onChange={(event) => {
+                  setLayout(event.target.value as Layout);
+                  changeZoom(1);
+                }}
+              >
+                <option value="readouts">Readouts</option>
+                <option value="samples">Samples</option>
+                <option value="trajectory">Trajectory</option>
+              </select>
+            </Hint>
           )}
         </ViewerToolbar>,
+      )}
+      {help && (
+        <ViewerHelp
+          hasSlices={navigation.count > 1}
+          hasFrames={!!secondary}
+          mode={trajectory ? "trajectory" : "kspace"}
+          onClose={() => setHelp(false)}
+        />
       )}
       {trajectory && (
         <div className="flex-1 min-h-0 text-slate-300" style={{ opacity: dimmed ? 0.3 : 1 }}>

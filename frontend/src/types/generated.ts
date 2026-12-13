@@ -346,12 +346,14 @@ export interface components {
             algorithm: "direct_reconstruction";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -360,12 +362,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -374,18 +377,21 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Density compensation
+             * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
              * @default voronoi
              * @enum {string}
              */
             dcf: "voronoi" | "pipe";
             /**
              * Pipe–Menon iterations
+             * @description More iterations refine density weights and increase preprocessing time.
              * @default 10
              */
             dcf_iterations: number;
@@ -415,12 +421,14 @@ export interface components {
             algorithm: "grappa";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -429,12 +437,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -443,6 +452,7 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
@@ -455,6 +465,7 @@ export interface components {
             kernel_radius: number;
             /**
              * Regularization
+             * @description Increase to stabilize the GRAPPA kernel fit when calibration data are noisy.
              * @default 0.01
              */
             regularization: number;
@@ -565,12 +576,14 @@ export interface components {
             algorithm: "sense";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -579,12 +592,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -593,30 +607,33 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Density compensation
+             * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
              * @default voronoi
              * @enum {string}
              */
             dcf: "voronoi" | "pipe";
             /**
              * Pipe–Menon iterations
+             * @description More iterations refine density weights and increase preprocessing time.
              * @default 10
              */
             dcf_iterations: number;
             /**
              * Regularization
-             * @description Tikhonov regularization weight
+             * @description Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.
              * @default 0.01
              */
             regularization: number;
             /**
              * Iterations
-             * @description Number of reconstruction iterations
+             * @description Maximum number of solver steps. More steps can improve convergence but take longer.
              * @default 10
              */
             iterations: number;
@@ -630,12 +647,14 @@ export interface components {
             algorithm: "snraware";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -644,12 +663,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -658,18 +678,20 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * ADMM iterations
+             * @description Each iteration denoises the image and fits it back to the measured data.
              * @default 3
              */
             iterations: number;
             /**
              * Noise level (%)
-             * @description Relative to the 99th percentile of the initial image magnitude.
+             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
              * @default 2
              */
             noise_percent: number;
@@ -683,12 +705,14 @@ export interface components {
             algorithm: "tgv";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -697,12 +721,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -711,22 +736,26 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
+             * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
              */
             regularization: number;
             /**
              * Iterations
+             * @description Number of PDHG updates. Increase if the reconstruction has not converged.
              * @default 60
              */
             iterations: number;
             /**
              * Second-order weight ratio
+             * @description Scales the penalty on changes in the image gradient relative to the first-order penalty.
              * @default 2
              */
             second_order_ratio: number;
@@ -740,12 +769,14 @@ export interface components {
             algorithm: "tv";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -754,12 +785,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -768,17 +800,20 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
+             * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
              */
             regularization: number;
             /**
              * Iterations
+             * @description Number of PDHG updates. Increase if the reconstruction has not converged.
              * @default 60
              */
             iterations: number;
@@ -805,12 +840,14 @@ export interface components {
             algorithm: "wavelet";
             /**
              * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
              * @default cpu
              * @enum {string}
              */
             device: "cpu" | "cuda";
             /**
              * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
              * @default off
              * @enum {string}
              */
@@ -819,12 +856,13 @@ export interface components {
             noise_filename?: string | null;
             /**
              * Compressed coils
-             * @description Set to 0 to keep all coils.
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
              * @default 0
              */
             compressed_coils: number;
             /**
              * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -833,17 +871,20 @@ export interface components {
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
              * @default walsh
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
+             * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
              */
             regularization: number;
             /**
              * Iterations
+             * @description Number of PDHG updates. Increase if the reconstruction has not converged.
              * @default 60
              */
             iterations: number;

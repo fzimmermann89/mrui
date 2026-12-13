@@ -123,7 +123,10 @@ uses 0.1 and 99.9, **Full** uses the extrema and **Zero** starts at zero.
 Phase defaults to −π through π radians. Manual limits stay fixed across slices.
 
 Right-drag or Ctrl-scroll to zoom around the pointer. Middle-drag or hold
-Space and drag to pan. Double-click to fit. Press **?** for shortcuts.
+Space and drag to pan. Double-click or press **0** to fit. In both viewers,
+press **M** or **P** for magnitude or phase, **+** and **−** to zoom, and
+**?** for the shortcuts available in the current view. Hover over a dotted
+setting label or focus it with Tab to read its explanation.
 **Smooth** changes display interpolation only. Hover values always come from
 the source pixel.
 

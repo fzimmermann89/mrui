@@ -1,6 +1,7 @@
 import { type ReactNode, useRef, useState } from "react";
+import { Hint } from "@/components/ui/tooltip";
 import { useWheelStep } from "./useWheelStep";
-import { ChevronLeft, ChevronRight, Contrast, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleHelp, Contrast, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
 import { getColormapLut, getColormapNames, type ColormapName } from "./colormaps";
 
 export interface Navigation {
@@ -14,34 +15,42 @@ function NumberField({
   label,
   value,
   onChange,
+  onStep,
 }: {
   label: string;
   value: number;
+  onStep: (delta: number) => void;
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <input
-      aria-label={label}
-      title={label}
-      className="w-full bg-transparent text-center font-mono text-xs focus:bg-white/10 rounded"
-      inputMode="decimal"
-      value={draft ?? (Number.isInteger(value) ? value : Number(value.toPrecision(4)))}
-      onFocus={(event) => event.currentTarget.select()}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => {
-        if (draft?.trim() && Number.isFinite(Number(draft))) onChange(Number(draft));
-        setDraft(null);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-        if (event.key === "Escape") {
-          event.stopPropagation();
+    <Hint text={`${label}. Type a value, scroll or use ↑ and ↓.`}>
+      <input
+        aria-label={label}
+        className="w-full bg-transparent text-center font-mono text-xs focus:bg-white/10 rounded"
+        inputMode="decimal"
+        value={draft ?? (Number.isInteger(value) ? value : Number(value.toPrecision(4)))}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft?.trim() && Number.isFinite(Number(draft))) onChange(Number(draft));
           setDraft(null);
-          event.currentTarget.select();
-        }
-      }}
-    />
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            setDraft(null);
+            onStep(event.key === "ArrowUp" ? -1 : 1);
+          }
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            setDraft(null);
+            event.currentTarget.select();
+          }
+        }}
+      />
+    </Hint>
   );
 }
 
@@ -53,62 +62,77 @@ export function IndexControl({ label, count, index, onChange }: Navigation) {
     <div
       ref={ref}
       className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--color-muted-foreground)]"
-      title="Scroll or enter a position"
     >
       <span className="font-medium text-[var(--color-foreground)]">{label}</span>
-      <button
-        title={`Previous ${label}`}
-        disabled={!index}
-        className="disabled:opacity-30 p-1 hover:text-[var(--color-foreground)]"
-        onClick={() => step(-1)}
-      >
-        <ChevronLeft size={14} />
-      </button>
+      <Hint text={`Previous ${label}`}>
+        <button
+          aria-label={`Previous ${label}`}
+          disabled={!index}
+          className="disabled:opacity-30 p-1 hover:text-[var(--color-foreground)]"
+          onClick={() => step(-1)}
+        >
+          <ChevronLeft size={14} />
+        </button>
+      </Hint>
       <div className="w-9 text-[var(--color-foreground)] bg-[var(--color-muted)] rounded">
         <NumberField
           label={label}
           value={index + 1}
+          onStep={step}
           onChange={(n) => {
             if (Number.isInteger(n) && n > 0 && n <= count) onChange(n - 1);
           }}
         />
       </div>
       / {count}
-      <button
-        title={`Next ${label}`}
-        disabled={index === count - 1}
-        className="disabled:opacity-30 p-1 hover:text-[var(--color-foreground)]"
-        onClick={() => step(1)}
-      >
-        <ChevronRight size={14} />
-      </button>
+      <Hint text={`Next ${label}`}>
+        <button
+          aria-label={`Next ${label}`}
+          disabled={index === count - 1}
+          className="disabled:opacity-30 p-1 hover:text-[var(--color-foreground)]"
+          onClick={() => step(1)}
+        >
+          <ChevronRight size={14} />
+        </button>
+      </Hint>
     </div>
   );
 }
 
 function ZoomControls({ zoom, setZoom }: { zoom: number; setZoom: (zoom: number) => void }) {
-  const button = "inline-flex items-center px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30";
+  const button =
+    "inline-flex items-center px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30";
   return (
     <>
-      <button
-        className={button}
-        title="Zoom out"
-        disabled={zoom === 1}
-        onClick={() => setZoom(Math.max(1, zoom / 1.5))}
-      >
-        <ZoomOut size={15} />
-      </button>
-      <button className={`${button} w-16 justify-center tabular-nums`} title="Fit image" onClick={() => setZoom(1)}>
-        {zoom === 1 ? "Fit" : `${+zoom.toFixed(2)}×`}
-      </button>
-      <button
-        className={button}
-        title="Zoom in"
-        disabled={zoom >= 16}
-        onClick={() => setZoom(Math.min(16, zoom * 1.5))}
-      >
-        <ZoomIn size={15} />
-      </button>
+      <Hint text="Zoom out" keys="−">
+        <button
+          className={button}
+          aria-label="Zoom out"
+          disabled={zoom === 1}
+          onClick={() => setZoom(Math.max(1, zoom / 1.5))}
+        >
+          <ZoomOut size={15} />
+        </button>
+      </Hint>
+      <Hint text="Fit and center the image" keys="0">
+        <button
+          className={`${button} w-16 justify-center tabular-nums`}
+          aria-label="Fit image"
+          onClick={() => setZoom(1)}
+        >
+          {zoom === 1 ? "Fit" : `${+zoom.toFixed(2)}×`}
+        </button>
+      </Hint>
+      <Hint text="Zoom in" keys="+">
+        <button
+          className={button}
+          aria-label="Zoom in"
+          disabled={zoom >= 16}
+          onClick={() => setZoom(Math.min(16, zoom * 1.5))}
+        >
+          <ZoomIn size={15} />
+        </button>
+      </Hint>
     </>
   );
 }
@@ -124,10 +148,11 @@ function WindowLimit({
   step: number;
   onChange: (value: number) => void;
 }) {
-  const ref = useWheelStep((delta) => onChange(value + delta * step));
+  const adjust = (delta: number) => onChange(value + delta * step);
+  const ref = useWheelStep(adjust);
   return (
     <div ref={ref} className="w-20 rounded hover:bg-white/10 py-1">
-      <NumberField label={label} value={value} onChange={onChange} />
+      <NumberField label={label} value={value} onChange={onChange} onStep={(delta) => adjust(-delta)} />
     </div>
   );
 }
@@ -185,30 +210,33 @@ export function WindowControls({
 
   return (
     <div className="absolute right-2 top-2 z-20 flex flex-col items-end max-h-full overflow-y-auto @min-[600px]:static @min-[600px]:self-center @min-[600px]:mr-2">
-      <button
-        className="p-2 rounded bg-black/70 @min-[600px]:hidden"
-        title="Window and colormap"
-        aria-label="Window and colormap"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Contrast size={16} />
-      </button>
+      <Hint text="Adjust contrast and choose a colormap">
+        <button
+          className="p-2 rounded bg-black/70 @min-[600px]:hidden"
+          aria-label="Window and colormap"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <Contrast size={16} />
+        </button>
+      </Hint>
       <div
         role="group"
         aria-label="Intensity window"
         className={`${open ? "flex" : "hidden"} @min-[600px]:flex flex-col items-center gap-1 text-xs bg-black/90 py-1 rounded`}
       >
-        <select
-          aria-label="Colormap"
-          className="w-20 rounded px-1 py-1 bg-black hover:bg-white/10 capitalize cursor-pointer"
-          value={colormap}
-          onChange={(event) => onColormap(event.target.value as ColormapName)}
-        >
-          {getColormapNames().map((name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </select>
+        <Hint text="Map intensities to colors without changing the data">
+          <select
+            aria-label="Colormap"
+            className="w-20 rounded px-1 py-1 bg-black hover:bg-white/10 capitalize cursor-pointer"
+            value={colormap}
+            onChange={(event) => onColormap(event.target.value as ColormapName)}
+          >
+            {getColormapNames().map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </Hint>
 
         <WindowLimit
           label="Window maximum"
@@ -277,38 +305,45 @@ export function WindowControls({
             if (n < high) onChange([n, high]);
           }}
         />
-        <select
-          className="w-20 rounded bg-black hover:bg-white/10 px-1 py-1 text-blue-400"
-          aria-label="Window preset"
-          value={preset}
-          onChange={(event) => onPreset(event.target.value as Preset)}
+        <Hint
+          text={`Auto uses the 1st and 99th percentiles or ±π for phase. Robust clips 0.1% at each end. Full shows the entire range.${magnitude ? " Zero starts at 0." : ""}`}
+          keys="A for Auto"
         >
-          {preset === "manual" && (
-            <option disabled value="manual">
-              Manual
-            </option>
-          )}
-          <option value="auto">Auto</option>
-          <option value="full">Full</option>
-          <option value="robust">Robust</option>
-          {magnitude && <option value="zero">Zero</option>}
-        </select>
-        <button
-          className="rounded px-2 py-1 hover:bg-white/10 aria-pressed:text-blue-400"
-          aria-pressed={invert}
-          title="Invert (I)"
-          onClick={onInvert}
-        >
-          Invert
-        </button>
-        <button
-          className="rounded px-2 py-1 hover:bg-white/10 aria-pressed:text-blue-400"
-          aria-pressed={smooth}
-          title="Smooth interpolation"
-          onClick={onSmooth}
-        >
-          Smooth
-        </button>
+          <select
+            className="w-20 rounded bg-black hover:bg-white/10 px-1 py-1 text-blue-400"
+            aria-label="Window preset"
+            value={preset}
+            onChange={(event) => onPreset(event.target.value as Preset)}
+          >
+            {preset === "manual" && (
+              <option disabled value="manual">
+                Manual
+              </option>
+            )}
+            <option value="auto">Auto</option>
+            <option value="full">Full</option>
+            <option value="robust">Robust</option>
+            {magnitude && <option value="zero">Zero</option>}
+          </select>
+        </Hint>
+        <Hint text="Reverse the colormap" keys="I">
+          <button
+            className="rounded px-2 py-1 hover:bg-white/10 aria-pressed:text-blue-400"
+            aria-pressed={invert}
+            onClick={onInvert}
+          >
+            Invert
+          </button>
+        </Hint>
+        <Hint text="Smooth the display without changing pixel values" keys="S">
+          <button
+            className="rounded px-2 py-1 hover:bg-white/10 aria-pressed:text-blue-400"
+            aria-pressed={smooth}
+            onClick={onSmooth}
+          >
+            Smooth
+          </button>
+        </Hint>
       </div>
     </div>
   );
@@ -320,26 +355,36 @@ interface ToolbarProps {
   setZoom: (zoom: number) => void;
   expanded: boolean;
   onExpand: () => void;
-  help?: ReactNode;
+  onHelp: () => void;
   hideZoom?: boolean;
 }
 
-export function ViewerToolbar({ children, zoom, setZoom, expanded, onExpand, help, hideZoom }: ToolbarProps) {
+export function ViewerToolbar({ children, zoom, setZoom, expanded, onExpand, onHelp, hideZoom }: ToolbarProps) {
   return (
     <div className="viewer-toolbar flex items-center min-w-0 flex-1 text-[var(--color-foreground)]">
       <div className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
         {children}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {help}
+        <Hint text="Viewer controls" keys="?">
+          <button
+            className="px-2.5 h-7 rounded hover:bg-[var(--color-muted)]"
+            aria-label="Viewer controls"
+            onClick={onHelp}
+          >
+            <CircleHelp size={15} />
+          </button>
+        </Hint>
         {!hideZoom && <ZoomControls zoom={zoom} setZoom={setZoom} />}
-        <button
-          className="px-2.5 h-7 rounded hover:bg-[var(--color-muted)]"
-          title={expanded ? "Exit full view (Esc)" : "Expand viewer"}
-          onClick={onExpand}
-        >
-          {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
-        </button>
+        <Hint text={expanded ? "Exit full view" : "Expand viewer"} keys={expanded ? "Esc" : "F"}>
+          <button
+            className="px-2.5 h-7 rounded hover:bg-[var(--color-muted)]"
+            aria-label={expanded ? "Exit full view" : "Expand viewer"}
+            onClick={onExpand}
+          >
+            {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
+          </button>
+        </Hint>
       </div>
     </div>
   );

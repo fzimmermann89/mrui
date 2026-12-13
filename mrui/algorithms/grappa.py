@@ -21,7 +21,12 @@ class GrappaParams(AlgorithmParamsBase, frozen=True):
         title="Kernel radius",
         description="A radius of 2 uses 5 samples per axis.",
     )
-    regularization: float = Field(default=0.01, ge=0, allow_inf_nan=False)
+    regularization: float = Field(
+        default=0.01,
+        ge=0,
+        allow_inf_nan=False,
+        description="Increase to stabilize the GRAPPA kernel fit when calibration data are noisy.",
+    )
 
 
 class GrappaAlgorithm(ReconstructionAlgorithm[GrappaParams]):
