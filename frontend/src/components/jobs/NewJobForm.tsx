@@ -1,28 +1,17 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { Upload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
-import { ALGORITHM_UI } from "@/components/algorithms/registry";
-import type {
-  AlgorithmId,
-  AlgorithmInfo,
-  AlgorithmParams,
-} from "@/types";
+import { AlgorithmFields } from "@/components/algorithms/AlgorithmFields";
+import type { AlgorithmParams } from "@/types";
 
 interface FormValues {
   name: string;
-  algorithm: AlgorithmId;
   params?: AlgorithmParams;
 }
 
@@ -31,12 +20,7 @@ interface NewJobFormProps {
 }
 
 function isPulseqSelected(params: AlgorithmParams | undefined): boolean {
-  if (!params || !("trajectory_calculator" in params)) return false;
-  return params.trajectory_calculator === "pypulseq";
-}
-
-function cloneParams(params: AlgorithmParams): AlgorithmParams {
-  return structuredClone(params);
+  return params?.trajectory_calculator === "pypulseq";
 }
 
 export function NewJobForm({ onSuccess }: NewJobFormProps) {
@@ -44,7 +28,7 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pulseqFile, setPulseqFile] = useState<File | null>(null);
-  const pulseqFileInputRef = useRef<HTMLInputElement>(null);
+  const embeddedTrajectory = file?.name.toLowerCase().endsWith(".mr2") ?? false;
 
   const { data: algorithmsData, isLoading: algorithmsLoading } = useAlgorithms();
   const createJob = useCreateJob();
@@ -52,83 +36,46 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   const methods = useForm<FormValues>({
     defaultValues: {
       name: "",
-      algorithm: "direct_reconstruction",
     },
   });
 
   const { register, handleSubmit, setValue, getValues } = methods;
 
-  const algorithms: AlgorithmInfo[] = useMemo(
-    () => algorithmsData?.algorithms ?? [],
-    [algorithmsData]
-  );
-  const algorithmsById = useMemo(
-    () => new Map(algorithms.map((alg) => [alg.id, alg])),
-    [algorithms]
-  );
-
-  const selectedAlgorithm = useWatch({ control: methods.control, name: "algorithm" });
+  const algorithms = algorithmsData?.algorithms ?? [];
   const selectedParams = useWatch({ control: methods.control, name: "params" });
-  const algorithmInfo = algorithmsById.get(selectedAlgorithm);
-  const effectiveParams = selectedParams ?? algorithmInfo?.default_params;
-  const algorithmUI = selectedAlgorithm ? ALGORITHM_UI[selectedAlgorithm] : undefined;
-  const AlgorithmComponent = algorithmUI?.Form;
+  const algorithmInfo = algorithms.find((item) => item.id === selectedParams?.algorithm);
+  const firstAlgorithm = algorithms[0];
 
   useEffect(() => {
-    if (!algorithms.length) return;
-    const current = getValues();
-    const fallbackAlgorithm = algorithms[0]?.id;
-    const desiredAlgorithm = algorithmsById.has(current.algorithm)
-      ? current.algorithm
-      : fallbackAlgorithm;
-    if (!desiredAlgorithm) return;
-    const defaultParams = algorithmsById.get(desiredAlgorithm)?.default_params;
-    if (!defaultParams) return;
-    if (!current.params || current.algorithm !== desiredAlgorithm) {
-      setValue("algorithm", desiredAlgorithm, { shouldDirty: false });
-      setValue("params", cloneParams(defaultParams), { shouldDirty: false });
+    if (!algorithmInfo && firstAlgorithm) {
+      setValue("params", structuredClone(firstAlgorithm.default_params));
     }
-  }, [algorithms, algorithmsById, getValues, setValue]);
+  }, [algorithmInfo, firstAlgorithm, setValue]);
 
   const handleFileChange = useCallback(
     (selectedFile: File | null) => {
       setFile(selectedFile);
+      if (selectedFile?.name.toLowerCase().endsWith(".mr2")) {
+        setPulseqFile(null);
+        setValue("params.trajectory_calculator", "auto");
+      }
       if (selectedFile) {
         const nameWithoutExt = selectedFile.name.replace(/\.[^/.]+$/, "");
         const currentName = getValues("name");
-        if (!currentName) {
+        if (!currentName || currentName === file?.name.replace(/\.[^/.]+$/, "")) {
           setValue("name", nameWithoutExt);
         }
       }
     },
-    [getValues, setValue]
+    [file, getValues, setValue],
   );
 
-  const handleAlgorithmChange = useCallback(
-    (value: AlgorithmId) => {
-      setValue("algorithm", value, { shouldDirty: true });
-      const defaultParams = algorithmsById.get(value)?.default_params;
-      if (defaultParams) {
-        setValue("params", cloneParams(defaultParams), { shouldDirty: true });
-      }
-      setPulseqFile(null);
-    },
-    [algorithmsById, setValue]
-  );
-
-  const handlePulseqFileChange = useCallback(
-    (selectedFile: File | null) => {
-      setPulseqFile(selectedFile);
-      if (selectedFile) {
-        setValue("params.pulseq_filename", selectedFile.name, {
-          shouldDirty: true,
-        });
-      } else {
-        setValue("params.pulseq_filename", null, { shouldDirty: true });
-      }
-    },
-    [setValue]
-  );
+  function handleAlgorithmChange(id: string) {
+    const algorithm = algorithms.find((item) => item.id === id);
+    if (!algorithm) return;
+    setValue("params", structuredClone(algorithm.default_params), { shouldDirty: true });
+    setPulseqFile(null);
+  }
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -139,7 +86,7 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
         handleFileChange(droppedFile);
       }
     },
-    [handleFileChange]
+    [handleFileChange],
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -153,30 +100,19 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   }, []);
 
   const onSubmit = async (data: FormValues) => {
-    if (!file) return;
+    if (!file || !data.params) return;
 
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("algorithm", data.algorithm);
+    formData.append("algorithm", data.params.algorithm);
     if (data.name.trim()) {
       formData.append("name", data.name.trim());
     }
 
-    if (
-      pulseqFile &&
-      isPulseqSelected(data.params)
-    ) {
+    if (pulseqFile && isPulseqSelected(data.params)) {
       formData.append("pulseq_file", pulseqFile);
     }
-
-    const fallbackParams = algorithmsById.get(data.algorithm)?.default_params;
-    let params = data.params ?? fallbackParams;
-    if (!params) return;
-    if (!isPulseqSelected(params) && "pulseq_filename" in params && params.pulseq_filename) {
-      params = { ...params, pulseq_filename: null };
-    }
-
-    formData.append("params", JSON.stringify(params));
+    formData.append("params", JSON.stringify(data.params));
 
     try {
       const result = await createJob.mutateAsync(formData);
@@ -187,67 +123,48 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   };
 
   return (
-    <div className="max-w-lg mx-auto p-6">
-      <h2 className="text-lg font-semibold mb-6">New Reconstruction Job</h2>
+    <div className="max-w-lg mx-auto p-5">
+      <h2 className="text-lg font-semibold mb-6">New reconstruction</h2>
 
       <FormProvider {...methods}>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Name (optional)</Label>
-            <Input
-              id="name"
-              {...register("name")}
-              placeholder="Leave empty to use filename"
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".h5,.ismrmrd,.mr2,.mrd"
+              onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
+              className="hidden"
             />
-            <p className="text-xs text-[var(--color-muted-foreground)]">
-              Defaults to the uploaded filename
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>ISMRMRD File</Label>
-            <div
+            <button
+              type="button"
               onClick={() => fileInputRef.current?.click()}
               onDrop={handleDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               className={cn(
-                "border-2 border-dashed rounded-[var(--radius-md)] p-6 text-center cursor-pointer transition-colors",
-                isDragging
-                  ? "border-[var(--color-primary)] bg-[var(--color-muted)]"
-                  : "border-[var(--color-border)] hover:border-[var(--color-muted-foreground)]",
-                file && "border-[var(--color-status-finished)]"
+                "flex items-center justify-center gap-2 w-full border border-dashed rounded-md py-6 px-3 text-sm hover:border-brand",
+                isDragging ? "border-brand bg-brand/5" : "border-[var(--color-input)]",
               )}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".h5,.ismrmrd"
-                onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
-                className="hidden"
-              />
-              <Upload className="h-6 w-6 mx-auto mb-2 text-[var(--color-muted-foreground)]" />
-              {file ? (
-                <p className="text-sm font-medium">{file.name}</p>
-              ) : (
-                <p className="text-sm text-[var(--color-muted-foreground)]">
-                  Click to upload or drag and drop
-                </p>
-              )}
-              <p className="text-xs text-[var(--color-muted-foreground)] mt-1">
-                .h5 or .ismrmrd files
-              </p>
-            </div>
+              <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
+              <span className="truncate">{file?.name ?? "Choose or drop an ISMRMRD or MR2 file"}</span>
+            </button>
           </div>
 
           <div className="space-y-1.5">
-            <Label>Algorithm</Label>
+            <Label htmlFor="name">Job name</Label>
+            <Input id="name" {...register("name")} placeholder="Defaults to the file name" />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="algorithm">Algorithm</Label>
             <Select
-              value={selectedAlgorithm ?? ""}
-              onValueChange={(value) => handleAlgorithmChange(value as AlgorithmId)}
+              value={algorithmInfo?.id ?? ""}
+              onValueChange={handleAlgorithmChange}
               disabled={algorithmsLoading || algorithms.length === 0}
             >
-              <SelectTrigger>
+              <SelectTrigger id="algorithm">
                 <SelectValue placeholder="Select algorithm" />
               </SelectTrigger>
               <SelectContent>
@@ -258,54 +175,33 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
                 ))}
               </SelectContent>
             </Select>
+            {algorithmInfo && (
+              <p className="text-xs text-[var(--color-muted-foreground)]">{algorithmInfo.description}</p>
+            )}
             {algorithms.length === 0 && !algorithmsLoading && (
-              <p className="text-xs text-[var(--color-muted-foreground)]">
-                No algorithms available
-              </p>
+              <p className="text-xs text-[var(--color-muted-foreground)]">No algorithms available</p>
             )}
           </div>
 
-          <div className="animate-in fade-in slide-in-from-top-2 duration-300">
-            {AlgorithmComponent ? (
-              <AlgorithmComponent />
-            ) : (
-              <div className="p-4 bg-[var(--color-muted)] rounded-[var(--radius-md)] text-sm text-[var(--color-muted-foreground)] text-center border border-[var(--color-border)]">
-                No UI available for this algorithm.
-              </div>
-            )}
-          </div>
+          {algorithmInfo && selectedParams && (
+            <AlgorithmFields
+              key={algorithmInfo.id}
+              algorithm={algorithmInfo}
+              embeddedTrajectory={embeddedTrajectory}
+            />
+          )}
 
-          {isPulseqSelected(effectiveParams) && (
-              <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-300">
-                <Label>Pulseq Sequence File (.seq)</Label>
-                <div
-                  onClick={() => pulseqFileInputRef.current?.click()}
-                  className={cn(
-                    "border-2 border-dashed rounded-[var(--radius-md)] p-6 text-center cursor-pointer transition-colors",
-                    "border-[var(--color-border)] hover:border-[var(--color-muted-foreground)]",
-                    pulseqFile && "border-[var(--color-status-finished)]"
-                  )}
-                >
-                  <input
-                    ref={pulseqFileInputRef}
-                    type="file"
-                    accept=".seq"
-                    onChange={(e) =>
-                      handlePulseqFileChange(e.target.files?.[0] || null)
-                    }
-                    className="hidden"
-                  />
-                  <Upload className="h-6 w-6 mx-auto mb-2 text-[var(--color-muted-foreground)]" />
-                  {pulseqFile ? (
-                    <p className="text-sm font-medium">{pulseqFile.name}</p>
-                  ) : (
-                    <p className="text-sm text-[var(--color-muted-foreground)]">
-                      Click to upload .seq file
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
+          {isPulseqSelected(selectedParams) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pulseq">Pulseq sequence (.seq)</Label>
+              <Input
+                id="pulseq"
+                type="file"
+                accept=".seq"
+                onChange={(event) => setPulseqFile(event.target.files?.[0] ?? null)}
+              />
+            </div>
+          )}
 
           <Button
             type="submit"
@@ -313,8 +209,8 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
               !file ||
               !algorithmInfo ||
               createJob.isPending ||
-              !effectiveParams ||
-              (isPulseqSelected(effectiveParams) && !pulseqFile)
+              !selectedParams ||
+              (isPulseqSelected(selectedParams) && !pulseqFile)
             }
             className="w-full"
           >
@@ -324,7 +220,7 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
                 Submitting...
               </>
             ) : (
-              "Submit Job"
+              "Run reconstruction"
             )}
           </Button>
 

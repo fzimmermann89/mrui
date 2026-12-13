@@ -5,6 +5,8 @@ A web UI for running [MRtwo](https://github.com/fzimmermann89/mr2) reconstructio
 
 ## Quick start
 
+Use Python 3.12–3.14 with the locked PyTorch packages. On a machine with a newer default Python, run `uv sync --python 3.14` first.
+
 ```bash
 # Everything (API + worker + frontend)
 uv run dev
@@ -42,36 +44,72 @@ The worker picks it up, runs the reconstruction, writes an H5 file, and updates 
 - `mrui/algorithms/` - Algorithm definitions and registry
 - `mrui/storage.py` - Reading/writing job metadata
 
-## Adding algorithms
+## Reconstructions
 
-Add your reconstruction to `mrui/algorithms/`:
+Direct and iterative SENSE use MRtwo's built-in reconstructions. All methods
+support Walsh, Inati and ESPIRiT sensitivity estimation or separate coil images.
+ESPIRiT uses central calibration data. For ISMRMRD HDF5 measurements
+marked as embedded calibration, MRui reads calibration lines separately.
 
-1. Pick an ID in `mrui/algorithms/base.py` (`AlgorithmId` enum)
-2. Create `mrui/algorithms/yours.py`:
-   ```python
-   class YourParams(AlgorithmParamsBase):
-       algorithm: Literal[AlgorithmId.YOURS] = AlgorithmId.YOURS
-       your_param: float = 0.5
+## Reconstruction scripts
 
-   class YourAlgorithm(ReconstructionAlgorithm[YourParams]):
-       id = AlgorithmId.YOURS
-       name = "Your Reconstruction"
-       description = "Does the thing"
-       params_model = YourParams
+The worker loads ISMRMRD HDF5, ISMRMRD streams and MR2 k-space files with
+`KData.from_file`. MR2 inputs carry their own trajectory. The worker saves the
+returned `IData` as MR2 HDF5. Use H5 for the image and header or NumPy for the image tensor.
 
-       def run(self, task, kdata, params):
-           # Reconstruct here, return IData
-           ...
-   ```
-3. Register it in `mrui/algorithms/__init__.py`:
-   ```python
-   ALGORITHMS = (
-       ...
-       YourAlgorithm(),
-   )
-   ```
-4. Add frontend UI in `frontend/src/components/algorithms/YoursForm.tsx` and register in `registry.ts`
-5. Run `npm run typegen` in `frontend/` to update types from the backend schema
+To add a reconstruction, create a module such as `mrui/algorithms/compressed.py`.
+
+```python
+from typing import Literal
+
+from mr2.algorithms.reconstruction import DirectReconstruction
+from mr2.data import IData, KData
+from pydantic import Field
+
+from mrui.algorithms.base import AlgorithmParamsBase, ReconstructionAlgorithm, ReconstructionTask
+
+
+class CompressedParams(AlgorithmParamsBase, frozen=True):
+    algorithm: Literal["compressed"] = "compressed"
+    coils: int = Field(default=2, ge=1, description="Number of virtual coils")
+
+
+class CompressedAlgorithm(ReconstructionAlgorithm[CompressedParams]):
+    name = "Coil compression"
+    description = "Compress receiver coils before direct reconstruction"
+    params_model = CompressedParams
+
+    def run(self, task: ReconstructionTask, kdata: KData, params: CompressedParams) -> IData:
+        compressed = kdata.compress_coils(params.coils)
+        reconstruction = DirectReconstruction(compressed, csm=params.csm_algorithm.resolve(compressed))
+        return reconstruction(compressed)
+```
+
+Register one instance in `mrui/algorithms/__init__.py`.
+
+```python
+from mrui.algorithms.compressed import CompressedAlgorithm
+
+ALGORITHMS = (*ALGORITHMS, CompressedAlgorithm())  # before building the lookup table
+```
+
+Call `algorithm.run(task, kdata, params)` to work with in-memory data. Calling
+`algorithm(task, params)` also loads the input and saves the result. Keep the
+algorithm ID stable because saved jobs use it. Give every parameter a default.
+
+### Settings UI
+
+Restart the API and worker and run `npm run typegen` in `frontend/`.
+The default form reads numbers, booleans, strings and string enums from
+`/api/algorithms`. Set labels, descriptions and inclusive numeric bounds with
+Pydantic `Field`.
+
+For a custom layout or a structured parameter, copy
+`frontend/src/components/algorithms/SenseForm.tsx`. Bind controls with
+`register("params.coils", { valueAsNumber: true })` and add
+`compressed: CompressedForm` to `customForms` in the adjacent `registry.ts`.
+The custom component owns all algorithm-specific controls. The parent still
+renders trajectory, Pulseq upload and coil sensitivity settings.
 
 ## Configuration
 
