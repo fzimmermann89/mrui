@@ -12,6 +12,7 @@ from mrui.job_status import JobStatus
 
 class ParameterField(BaseModel):
     key: str
+    shared: bool
     title: str
     type: Literal["integer", "number", "string", "boolean"]
     description: str | None = None

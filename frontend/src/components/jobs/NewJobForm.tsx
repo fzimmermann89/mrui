@@ -13,6 +13,8 @@ import type { AlgorithmParams } from "@/types";
 interface FormValues {
   name: string;
   params?: AlgorithmParams;
+  pulseq?: FileList;
+  noise?: FileList;
 }
 
 interface NewJobFormProps {
@@ -27,7 +29,6 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pulseqFile, setPulseqFile] = useState<File | null>(null);
   const embeddedTrajectory = file?.name.toLowerCase().endsWith(".mr2") ?? false;
 
   const { data: algorithmsData, isLoading: algorithmsLoading } = useAlgorithms();
@@ -56,7 +57,6 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
     (selectedFile: File | null) => {
       setFile(selectedFile);
       if (selectedFile?.name.toLowerCase().endsWith(".mr2")) {
-        setPulseqFile(null);
         setValue("params.trajectory_calculator", "auto");
       }
       if (selectedFile) {
@@ -73,8 +73,9 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
     if (!algorithm) return;
-    setValue("params", structuredClone(algorithm.default_params), { shouldDirty: true });
-    setPulseqFile(null);
+    const shared = algorithm.fields.filter(({ shared }) => shared).map(({ key }) => key);
+    const retained = Object.entries(getValues("params") ?? {}).filter(([key]) => shared.includes(key));
+    setValue("params", { ...algorithm.default_params, ...Object.fromEntries(retained) }, { shouldDirty: true });
   }
 
   const handleDrop = useCallback(
@@ -109,9 +110,10 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
       formData.append("name", data.name.trim());
     }
 
-    if (pulseqFile && isPulseqSelected(data.params)) {
-      formData.append("pulseq_file", pulseqFile);
-    }
+    const pulseq = data.pulseq?.[0];
+    const noise = data.noise?.[0];
+    if (pulseq) formData.append("pulseq_file", pulseq);
+    if (noise) formData.append("noise_file", noise);
     formData.append("params", JSON.stringify(data.params));
 
     try {
@@ -198,20 +200,28 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
                 id="pulseq"
                 type="file"
                 accept=".seq"
-                onChange={(event) => setPulseqFile(event.target.files?.[0] ?? null)}
+                required
+                {...register("pulseq", { shouldUnregister: true })}
+              />
+            </div>
+          )}
+
+          {selectedParams?.prewhitening === "upload" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="noise">Noise measurement (ISMRMRD or MR2)</Label>
+              <Input
+                id="noise"
+                type="file"
+                accept=".h5,.ismrmrd,.mrd,.mr2"
+                required
+                {...register("noise", { shouldUnregister: true })}
               />
             </div>
           )}
 
           <Button
             type="submit"
-            disabled={
-              !file ||
-              !algorithmInfo ||
-              createJob.isPending ||
-              !selectedParams ||
-              (isPulseqSelected(selectedParams) && !pulseqFile)
-            }
+            disabled={!file || !algorithmInfo || createJob.isPending || !selectedParams}
             className="w-full"
           >
             {createJob.isPending ? (

@@ -8,6 +8,11 @@ export const customForms: Partial<Record<AlgorithmParams["algorithm"], Component
 };
 
 const optionLabels: Record<string, string> = {
+  cpu: "CPU",
+  cuda: "CUDA",
+  embedded: "Embedded noise scans",
+  upload: "Upload noise file",
+  pipe: "Pipe–Menon",
   auto: "Automatic",
   espirit: "ESPIRiT",
   ismrmrd: "From file",

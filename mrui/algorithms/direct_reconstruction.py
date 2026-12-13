@@ -4,13 +4,13 @@ from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import IData, KData
 
 from mrui.algorithms.base import (
-    AlgorithmParamsBase,
+    DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionTask,
 )
 
 
-class DirectReconstructionParams(AlgorithmParamsBase, frozen=True):
+class DirectReconstructionParams(DensityCompensationParams, frozen=True):
     algorithm: Literal["direct_reconstruction"] = "direct_reconstruction"
 
 
@@ -25,6 +25,8 @@ class DirectReconstructionAlgorithm(
         self, task: ReconstructionTask, kdata: KData, params: DirectReconstructionParams
     ) -> IData:
         reconstruction = DirectReconstruction(
-            kdata, csm=params.csm_algorithm.resolve(task.calibration or kdata)
+            kdata,
+            dcf=params.density_weights(kdata),
+            csm=params.csm_algorithm.resolve(task.calibration or kdata),
         )
-        return reconstruction(kdata)
+        return reconstruction.to(kdata.data.device)(kdata)
