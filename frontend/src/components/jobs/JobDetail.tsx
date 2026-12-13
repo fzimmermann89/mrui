@@ -13,6 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
+import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams } from "@/types";
 
 interface JobDetailProps {
@@ -179,6 +180,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
+        {job.input_available && <KSpaceViewer jobId={jobId} />}
         {(isFinished || isFailed) && logs && (
           <Button
             variant={showLogs ? "secondary" : "ghost"}
