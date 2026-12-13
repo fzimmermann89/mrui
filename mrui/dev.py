@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 import time
+
 
 def _terminate(proc: subprocess.Popen[bytes]) -> None:
     if proc.poll() is not None:
@@ -31,8 +33,8 @@ def _build_frontend_command() -> list[str]:
 def _build_api_command(*, dev_mode: bool) -> list[str]:
     worker_count = os.getenv("MRUI_API_WORKERS", "1")
     command = [
-        "uv",
-        "run",
+        sys.executable,
+        "-m",
         "uvicorn",
         "mrui.main:app",
         "--host",
@@ -60,9 +62,7 @@ def _build_api_command(*, dev_mode: bool) -> list[str]:
 
 def _build_worker_command() -> list[str]:
     return [
-        "uv",
-        "run",
-        "python",
+        sys.executable,
         "-c",
         "import mrui.jobs; from huey.consumer import Consumer; from mrui.queue import huey; Consumer(huey).run()",
     ]
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         default="dev",
         choices=["dev", "prod"],
-        help="dev = api+worker+frontend, prod = api+worker",
+        help="dev starts Vite, prod serves the bundled UI through the API",
     )
     args = parser.parse_args(argv)
 
