@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from mrui.job_status import JobStatus
 from mrui.models import Job
@@ -21,39 +21,16 @@ def ensure_io_directories(inputs_dir: Path, results_dir: Path) -> None:
 
 
 def save_job(job: Job, results_dir: Path) -> None:
-    """Persist job metadata to a JSON file.
-
-    Parameters
-    ----------
-    job
-        Job metadata to store.
-    results_dir
-        Directory for result files.
-    """
-
+    """Replace the metadata only after the new JSON is fully written."""
     results_dir.mkdir(parents=True, exist_ok=True)
-    payload = job.model_dump(mode="json")
-    job_metadata_path(results_dir, job.id).write_text(
-        json.dumps(payload, ensure_ascii=True, indent=2),
-        encoding="utf-8",
-    )
+    with TemporaryDirectory(dir=results_dir) as directory:
+        temporary = Path(directory) / "job.json"
+        temporary.write_text(job.model_dump_json(indent=2), encoding="utf-8")
+        temporary.replace(job_metadata_path(results_dir, job.id))
 
 
 def load_job(metadata_path: Path) -> Job:
-    """Load a job metadata JSON file.
-
-    Parameters
-    ----------
-    metadata_path
-        Path to a job metadata JSON file.
-
-    Returns
-    -------
-    Parsed job record.
-    """
-
-    payload = json.loads(metadata_path.read_text(encoding="utf-8"))
-    return Job.model_validate(payload)
+    return Job.model_validate_json(metadata_path.read_bytes())
 
 
 def list_jobs_from_disk(results_dir: Path) -> list[Job]:
@@ -65,7 +42,7 @@ def list_jobs_from_disk(results_dir: Path) -> list[Job]:
     for metadata_path in results_dir.glob("*.json"):
         try:
             jobs.append(load_job(metadata_path))
-        except (ValueError, json.JSONDecodeError, KeyError):
+        except (ValueError, FileNotFoundError):
             continue
     return jobs
 

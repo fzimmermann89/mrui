@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * Get Job Slice
-         * @description Return one 2D RSS slice as raw float32 bytes for the requested orientation.
+         * @description Return one 2D image slice as raw float32 bytes for the requested orientation.
          */
         get: operations["get_job_slice"];
         put?: never;
@@ -141,7 +141,7 @@ export interface paths {
         };
         /**
          * Get Window Stats
-         * @description Return p01/p99 windowing statistics for the selected RSS volume.
+         * @description Return intensity distribution and geometry for the selected display component.
          */
         get: operations["get_window_stats"];
         put?: never;
@@ -217,23 +217,20 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * AlgorithmId
-         * @description Supported reconstruction algorithms.
-         * @enum {string}
-         */
-        AlgorithmId: "direct_reconstruction" | "sense";
-        /**
          * AlgorithmInfo
          * @description Algorithm metadata for the UI.
          */
         AlgorithmInfo: {
-            id: components["schemas"]["AlgorithmId"];
+            /** Id */
+            id: string;
             /** Name */
             name: string;
             /** Description */
             description: string;
             /** Default Params */
             default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"];
+            /** Fields */
+            fields: components["schemas"]["ParameterField"][];
         };
         /**
          * AlgorithmsResponse
@@ -254,8 +251,11 @@ export interface components {
             pulseq_file?: string | null;
             /** Name */
             name?: string | null;
-            /** @default direct_reconstruction */
-            algorithm: components["schemas"]["AlgorithmId"];
+            /**
+             * Algorithm
+             * @default direct_reconstruction
+             */
+            algorithm: string;
             /** Params */
             params?: string | null;
         };
@@ -270,20 +270,26 @@ export interface components {
          * CsmAlgorithm
          * @enum {string}
          */
-        CsmAlgorithm: "walsh" | "inati" | "none";
+        CsmAlgorithm: "walsh" | "inati" | "espirit" | "none";
         /** DirectReconstructionParams */
         DirectReconstructionParams: {
-            /** @default ismrmrd */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
-            /** Pulseq Filename */
-            pulseq_filename?: string | null;
-            /** @default walsh */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             algorithm: "direct_reconstruction";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
         };
         /**
          * DownloadFormat
@@ -311,7 +317,8 @@ export interface components {
             /** Name */
             name: string;
             status: components["schemas"]["JobStatus"];
-            algorithm: components["schemas"]["AlgorithmId"];
+            /** Algorithm */
+            algorithm: string;
             /** Params */
             params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"];
             /** Result Shape */
@@ -360,26 +367,54 @@ export interface components {
             /** Jobs */
             jobs: components["schemas"]["Job"][];
         };
+        /** ParameterField */
+        ParameterField: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "integer" | "number" | "string" | "boolean";
+            /** Description */
+            description?: string | null;
+            /** Minimum */
+            minimum?: number | null;
+            /** Maximum */
+            maximum?: number | null;
+            /** Enum */
+            enum?: string[] | null;
+        };
         /** SenseParams */
         SenseParams: {
-            /** @default ismrmrd */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
-            /** Pulseq Filename */
-            pulseq_filename?: string | null;
-            /** @default walsh */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             algorithm: "sense";
             /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
              * Regularization
+             * @description Tikhonov regularization weight
              * @default 0.01
              */
             regularization: number;
             /**
              * Iterations
+             * @description Number of reconstruction iterations
              * @default 10
              */
             iterations: number;
@@ -388,7 +423,7 @@ export interface components {
          * TrajectoryCalculator
          * @enum {string}
          */
-        TrajectoryCalculator: "ismrmrd" | "cartesian" | "pypulseq";
+        TrajectoryCalculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -408,6 +443,26 @@ export interface components {
             p01: number;
             /** P99 */
             p99: number;
+            /** Robust */
+            robust: [
+                number,
+                number
+            ];
+            /** Extent */
+            extent: [
+                number,
+                number
+            ];
+            /** Histogram */
+            histogram: number[];
+            /** Spacing */
+            spacing: [
+                number,
+                number,
+                number
+            ];
+            /** Batch Labels */
+            batch_labels: string[];
         };
     };
     responses: never;
@@ -608,6 +663,8 @@ export interface operations {
                 orientation: string;
                 index: number;
                 batch?: string | null;
+                component?: "magnitude" | "phase" | "real" | "imaginary";
+                coil?: number | null;
             };
             header?: never;
             path: {
@@ -639,6 +696,8 @@ export interface operations {
         parameters: {
             query?: {
                 batch?: string | null;
+                component?: "magnitude" | "phase" | "real" | "imaginary";
+                coil?: number | null;
             };
             header?: never;
             path: {

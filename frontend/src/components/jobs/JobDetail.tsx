@@ -15,10 +15,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ALGORITHM_UI } from "@/components/algorithms/registry";
-import type { AlgorithmParamRow } from "@/components/algorithms/types";
+import { optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
-import type { AlgorithmParams, JobStatus } from "@/types";
+import type { AlgorithmInfo, AlgorithmParams, JobStatus } from "@/types";
 
 interface JobDetailProps {
   jobId: string;
@@ -36,29 +35,19 @@ const statusConfig: Record<JobStatus, { label: string; color: string }> = {
 };
 
 function formatParamLabel(key: string): string {
-  return key
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (char) => char.toUpperCase());
+  return key.replace(/_/g, " ").replace(/^\w/, (char) => char.toUpperCase());
 }
 
-function formatParamValue(value: unknown): string {
-  if (Array.isArray(value)) {
-    const numeric = value.every((item) => typeof item === "number");
-    return numeric ? value.join("×") : value.join(", ");
-  }
-  if (typeof value === "number") return String(value);
-  if (typeof value === "string") return value;
-  if (value === null || value === undefined) return "–";
-  return String(value);
-}
-
-function describeParams(params: AlgorithmParams): AlgorithmParamRow[] {
+function describeParams(params: AlgorithmParams, algorithm?: AlgorithmInfo) {
   return Object.entries(params)
-    .filter(([key]) => key !== "algorithm")
-    .map(([key, value]) => ({
-      label: formatParamLabel(key),
-      value: formatParamValue(value),
-    }));
+    .filter(([key, value]) => key !== "algorithm" && value != null)
+    .map(([key, value]) => {
+      const field = algorithm?.fields.find((field) => field.key === key);
+      return {
+        label: field?.title ?? formatParamLabel(key),
+        value: field?.enum ? optionLabel(String(value)) : String(value),
+      };
+    });
 }
 
 export function JobDetail({ jobId }: JobDetailProps) {
@@ -93,8 +82,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
   const algorithmInfo = algorithms.find((alg) => alg.id === job.algorithm);
   const algorithmName = algorithmInfo?.name ?? job.algorithm;
   const algorithmDescription = algorithmInfo?.description;
-  const algorithmUI = ALGORITHM_UI[job.algorithm];
-  const paramRows = algorithmUI?.describeParams?.(job.params) ?? describeParams(job.params);
+  const paramRows = describeParams(job.params, algorithmInfo);
 
   const date = new Date(job.created_at);
   const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

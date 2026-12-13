@@ -1,38 +1,33 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Protocol, TYPE_CHECKING, TypeAlias, Union
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from mrui.algorithms.base import AlgorithmId, DownloadFormat, AlgorithmParamsBase
-from mrui.algorithms import list_algorithms
+from mrui.algorithms import AlgorithmParams
+from mrui.algorithms.base import DownloadFormat
 from mrui.job_status import JobStatus
 
 
-if TYPE_CHECKING:
-    class AlgorithmParamsProtocol(Protocol):
-        algorithm: AlgorithmId
-
-    AlgorithmParams: TypeAlias = AlgorithmParamsProtocol
-else:
-    _params_models: tuple[type[AlgorithmParamsBase], ...] = tuple(
-        algorithm.params_model for algorithm in list_algorithms()
-    )
-
-    AlgorithmParams: TypeAlias = Annotated[
-        Union[_params_models],
-        Field(discriminator="algorithm"),
-    ]
+class ParameterField(BaseModel):
+    key: str
+    title: str
+    type: Literal["integer", "number", "string", "boolean"]
+    description: str | None = None
+    minimum: float | None = None
+    maximum: float | None = None
+    enum: list[str] | None = None
 
 
 class AlgorithmInfo(BaseModel):
     """Algorithm metadata for the UI."""
 
-    id: AlgorithmId
+    id: str
     name: str
     description: str
     default_params: AlgorithmParams
+    fields: list[ParameterField]
 
 
 class AlgorithmsResponse(BaseModel):
@@ -47,7 +42,7 @@ class Job(BaseModel):
     id: str
     name: str
     status: JobStatus
-    algorithm: AlgorithmId
+    algorithm: str
     params: AlgorithmParams
     result_shape: list[int] | None
     available_formats: list[DownloadFormat]

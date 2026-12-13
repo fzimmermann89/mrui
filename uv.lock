@@ -341,21 +341,20 @@ wheels = [
 
 [[package]]
 name = "finufft"
-version = "2.4.1"
+version = "2.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "packaging" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/55/e9/df71d92be6d1d52f21a7ba7e4580851e36551105f1ddeed6bf86d6c35e2c/finufft-2.4.1.tar.gz", hash = "sha256:a0658f07622b3bf82597bf1feade80d72f4a2b236e0e3b4af47759cd729edbb2", size = 120749 }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e5/44/43bb827b21131ce833fe45eeaf9c4197b5293115e8f7065af57a3096f644/finufft-2.4.1-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:7ca51343c8bdc00058083e3a9e8912bb2534a0610226671a5d3237257c0d791f", size = 3159789 },
-    { url = "https://files.pythonhosted.org/packages/39/34/117f6ce592d2b1258d7465f8458358053558bacdb421c1fa573e60ee95a0/finufft-2.4.1-py3-none-macosx_14_0_arm64.whl", hash = "sha256:b1b5e969129d5d56ad7143ad059c216631034e925dba5a32df3bc192972c48cb", size = 1435776 },
-    { url = "https://files.pythonhosted.org/packages/67/cf/0c52a2681a59b1e7d2afb577afaea7ec296ea01c1cb6b9cf82beeebdb15d/finufft-2.4.1-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:9a7d5305bdefd9e70a6c13f408835d32142d36ab1a0b3f8bcb2c66d2ee7e743c", size = 3489355 },
-    { url = "https://files.pythonhosted.org/packages/82/11/53cd265a957cacea5c1bc6ef0512a67da5531c4837d3411fdf4a0200f53b/finufft-2.4.1-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:4152858e795e9709a301406c8aa01d428fe8dfc2476fae87a5a9ef35abb5a205", size = 3440712 },
-    { url = "https://files.pythonhosted.org/packages/1a/0b/9b2172e6e509ff32f32fa3ca762641d81c690c9889857b62c055091d2a73/finufft-2.4.1-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:8196db644592826ad1d925b212f5fb9fdcfdf073e218912af8db4528f307a916", size = 4029183 },
-    { url = "https://files.pythonhosted.org/packages/c9/59/0b8f6d52329222a1f4834b6b2b31aed8e7cf9f5b2394c0b756455dc1dc18/finufft-2.4.1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:fd8f81a236c3ca1aab543a9d9e38dfda42a97a657fce4557838fe8a0b077af1e", size = 4463811 },
-    { url = "https://files.pythonhosted.org/packages/2f/52/562eb52ed5edc4ff9a5cb46871058a8a4a64438f54b88a00d776e179f6b5/finufft-2.4.1-py3-none-win_amd64.whl", hash = "sha256:859c95441cb431294826719ef1caae79a366fcc1b675d956b72c1bcbc8eb461d", size = 5356414 },
+    { url = "https://files.pythonhosted.org/packages/8b/30/53c1a4da6b06f22a4185e9f2491c9d8c8fca7781d4da81051b83b404d7d2/finufft-2.6.0-py3-none-macosx_14_0_arm64.whl", hash = "sha256:7b56c7666c59ec3b21f4fb44e758a7024ea53f9ffd8cce539835a093aa6a001c", size = 1698054 },
+    { url = "https://files.pythonhosted.org/packages/98/b9/3334ae112e596d39cedf2977db40be9d12e0a4dfd15f76cd9b7d01751464/finufft-2.6.0-py3-none-macosx_14_0_x86_64.whl", hash = "sha256:62178db063905d8ac09b351304628bacf25b5c89e8dc0514c8b7b3c9a1d9a9a8", size = 3328803 },
+    { url = "https://files.pythonhosted.org/packages/e6/df/c6bcefbec31d8b25705c9e01e5ab5cc8944c0749a86ce0e491b29751b29d/finufft-2.6.0-py3-none-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:723b19a6b7e3b431af6d9728caabf3d1bae35dd7f6ca96fbc651012d08424817", size = 2254582 },
+    { url = "https://files.pythonhosted.org/packages/16/e2/496b02f220b510ad577023595b814180622c85917c0c2279087087916f5b/finufft-2.6.0-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:94613d185c5e394e46914c260ceb5299f6ceea815353cc47260df76ee11d7e14", size = 4078441 },
+    { url = "https://files.pythonhosted.org/packages/8d/99/7e3ace26be553822545cad19aa3697417cafef7db49fd0320fd4882d8b47/finufft-2.6.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:804d1b5c3954147b24be3ed4d40cd5cedd5b5eb5e946c5c81fedb25a292fbef4", size = 3309032 },
+    { url = "https://files.pythonhosted.org/packages/7e/bc/379eba2d52380c3f7c6f80a680bc12029b0bd39a745fdb7a25d80017f428/finufft-2.6.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:831ab0e961309c027bc670656da67d15109ae0a9049c02955cb43c3d7c072411", size = 5159459 },
+    { url = "https://files.pythonhosted.org/packages/0a/e2/4c02af90578293842919f61167c24675a5ff6cf603c595bcb4b770037d07/finufft-2.6.0-py3-none-win_amd64.whl", hash = "sha256:b1e846829fa93d96a404914400e67641cb0a75f39487cbeb82afa570738fa109", size = 5997378 },
 ]
 
 [[package]]
@@ -705,11 +704,13 @@ wheels = [
 
 [[package]]
 name = "mrtwo"
-version = "0.260212"
+version = "0.261208"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cufinufft", marker = "sys_platform == 'linux'" },
     { name = "einops" },
+    { name = "finufft" },
+    { name = "h5py" },
     { name = "ismrmrd" },
     { name = "nibabel" },
     { name = "numpy" },
@@ -721,13 +722,14 @@ dependencies = [
     { name = "requests" },
     { name = "scipy" },
     { name = "torch" },
+    { name = "torchnd" },
     { name = "torchvision" },
     { name = "tqdm" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/04/bf/efd51a0aa902ac56d6349b8a2f76e88711b7259878f3dffc6d756169968f/mrtwo-0.260212.tar.gz", hash = "sha256:6a9d664896dd170bebdbaeefcbe1f1b37e8e741564cc52074d58e6ea6c2a5ce0", size = 259227 }
+sdist = { url = "https://files.pythonhosted.org/packages/9c/af/961a50a02e2ea47184a9dfeada26da25f15d79c2e7c42968562594aa185b/mrtwo-0.261208.tar.gz", hash = "sha256:e5f17ebca4d99aa9dc105d87fee49b4188fbacd27bde48de1eb749d686bee3b7", size = 382128 }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ac/45/bfdd2affb2ad5f08a9e6d29dea29dbe4394ff49a1546fe75b8f344bd1f3d/mrtwo-0.260212-py3-none-any.whl", hash = "sha256:4c42436d03e367f6d4ca1f3efeb5506441dbd8124d508b0b814383e0e9a50f36", size = 346807 },
+    { url = "https://files.pythonhosted.org/packages/11/23/8f87a784c37222439a89c1a8c56813a748469ab74f59d13e333af5dc2912/mrtwo-0.261208-py3-none-any.whl", hash = "sha256:c48eacea84eb83cda3e978f2b8a6e88931f5b9d17a7385fc8f143df625a19a22", size = 498847 },
 ]
 
 [[package]]
@@ -758,7 +760,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.128.1" },
     { name = "h5py", specifier = ">=3.11.0" },
     { name = "huey", specifier = ">=2.5.3" },
-    { name = "mrtwo" },
+    { name = "mrtwo", specifier = ">=0.261208" },
     { name = "numpy", specifier = ">=2.1.0" },
     { name = "pydantic-settings", specifier = ">=2.12.0" },
     { name = "python-multipart", specifier = ">=0.0.22" },
@@ -1554,6 +1556,11 @@ dependencies = [
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d3/54/a2ba279afcca44bbd320d4e73675b282fcee3d81400ea1b53934efca6462/torch-2.10.0-2-cp312-none-macosx_11_0_arm64.whl", hash = "sha256:13ec4add8c3faaed8d13e0574f5cd4a323c11655546f91fbe6afa77b57423574", size = 79498202 },
     { url = "https://files.pythonhosted.org/packages/ec/23/2c9fe0c9c27f7f6cb865abcea8a4568f29f00acaeadfc6a37f6801f84cb4/torch-2.10.0-2-cp313-none-macosx_11_0_arm64.whl", hash = "sha256:e521c9f030a3774ed770a9c011751fb47c4d12029a3d6522116e48431f2ff89e", size = 79498254 },
+    { url = "https://files.pythonhosted.org/packages/b3/7a/abada41517ce0011775f0f4eacc79659bc9bc6c361e6bfe6f7052a6b9363/torch-2.10.0-3-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:98c01b8bb5e3240426dcde1446eed6f40c778091c8544767ef1168fc663a05a6", size = 915622781 },
+    { url = "https://files.pythonhosted.org/packages/ab/c6/4dfe238342ffdcec5aef1c96c457548762d33c40b45a1ab7033bb26d2ff2/torch-2.10.0-3-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:80b1b5bfe38eb0e9f5ff09f206dcac0a87aadd084230d4a36eea5ec5232c115b", size = 915627275 },
+    { url = "https://files.pythonhosted.org/packages/d8/f0/72bf18847f58f877a6a8acf60614b14935e2f156d942483af1ffc081aea0/torch-2.10.0-3-cp313-cp313t-manylinux_2_28_x86_64.whl", hash = "sha256:46b3574d93a2a8134b3f5475cfb98e2eb46771794c57015f6ad1fb795ec25e49", size = 915523474 },
+    { url = "https://files.pythonhosted.org/packages/f4/39/590742415c3030551944edc2ddc273ea1fdfe8ffb2780992e824f1ebee98/torch-2.10.0-3-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:b1d5e2aba4eb7f8e87fbe04f86442887f9167a35f092afe4c237dfcaaef6e328", size = 915632474 },
+    { url = "https://files.pythonhosted.org/packages/b6/8e/34949484f764dde5b222b7fe3fede43e4a6f0da9d7f8c370bb617d629ee2/torch-2.10.0-3-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:0228d20b06701c05a8f978357f657817a4a63984b0c90745def81c18aedfa591", size = 915523882 },
     { url = "https://files.pythonhosted.org/packages/cc/af/758e242e9102e9988969b5e621d41f36b8f258bb4a099109b7a4b4b50ea4/torch-2.10.0-cp312-cp312-manylinux_2_28_aarch64.whl", hash = "sha256:5fd4117d89ffd47e3dcc71e71a22efac24828ad781c7e46aaaf56bf7f2796acf", size = 145996088 },
     { url = "https://files.pythonhosted.org/packages/23/8e/3c74db5e53bff7ed9e34c8123e6a8bfef718b2450c35eefab85bb4a7e270/torch-2.10.0-cp312-cp312-manylinux_2_28_x86_64.whl", hash = "sha256:787124e7db3b379d4f1ed54dd12ae7c741c16a4d29b49c0226a89bea50923ffb", size = 915711952 },
     { url = "https://files.pythonhosted.org/packages/6e/01/624c4324ca01f66ae4c7cd1b74eb16fb52596dce66dbe51eff95ef9e7a4c/torch-2.10.0-cp312-cp312-win_amd64.whl", hash = "sha256:2c66c61f44c5f903046cc696d088e21062644cbe541c7f1c4eaae88b2ad23547", size = 113757972 },
@@ -1574,6 +1581,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/e2/65/1a05346b418ea8ccd10360eef4b3e0ce688fba544e76edec26913a8d0ee0/torch-2.10.0-cp314-cp314t-manylinux_2_28_aarch64.whl", hash = "sha256:716b01a176c2a5659c98f6b01bf868244abdd896526f1c692712ab36dbaf9b63", size = 146006482 },
     { url = "https://files.pythonhosted.org/packages/1d/b9/5f6f9d9e859fc3235f60578fa64f52c9c6e9b4327f0fe0defb6de5c0de31/torch-2.10.0-cp314-cp314t-manylinux_2_28_x86_64.whl", hash = "sha256:d8f5912ba938233f86361e891789595ff35ca4b4e2ac8fe3670895e5976731d6", size = 915613050 },
     { url = "https://files.pythonhosted.org/packages/66/4d/35352043ee0eaffdeff154fad67cd4a31dbed7ff8e3be1cc4549717d6d51/torch-2.10.0-cp314-cp314t-win_amd64.whl", hash = "sha256:71283a373f0ee2c89e0f0d5f446039bdabe8dbc3c9ccf35f0f784908b0acd185", size = 113995816 },
+]
+
+[[package]]
+name = "torchnd"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "einops" },
+    { name = "torch" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/95/5d/7664383a47fed7e10d16008a1cba47a96bc769df3a44f4f5332c843762db/torchnd-0.3.0.tar.gz", hash = "sha256:e871d69100271899ccbf76d5dfcc796b9284fa333b13741088aac6310fff9e2a", size = 27715 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/76/dc9c06f5a74bdad1047e741c228670750a56869ae5928234d9f63312d250/torchnd-0.3.0-py3-none-any.whl", hash = "sha256:018aeb52b88f78a5a259dc8fc3a33d1b9632cc318b8b78abb90a35940879b964", size = 14374 },
 ]
 
 [[package]]

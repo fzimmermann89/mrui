@@ -2,30 +2,37 @@ from typing import Literal
 
 from mr2.algorithms.reconstruction import RegularizedIterativeSENSEReconstruction
 from mr2.data import IData, KData
+from pydantic import Field
 
 from mrui.algorithms.base import (
-    AlgorithmId,
     AlgorithmParamsBase,
     ReconstructionAlgorithm,
     ReconstructionTask,
 )
 
-class SenseParams(AlgorithmParamsBase):
-    algorithm: Literal[AlgorithmId.SENSE] = AlgorithmId.SENSE
-    regularization: float = 0.01
-    iterations: int = 10
+
+class SenseParams(AlgorithmParamsBase, frozen=True):
+    algorithm: Literal["sense"] = "sense"
+    regularization: float = Field(
+        default=0.01,
+        ge=0,
+        allow_inf_nan=False,
+        description="Tikhonov regularization weight",
+    )
+    iterations: int = Field(
+        default=10, ge=1, description="Number of reconstruction iterations"
+    )
 
 
 class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
-    id = AlgorithmId.SENSE
     name = "Iterative SENSE"
-    description = "MRpro iterative SENSE reconstruction"
+    description = "Uses Tikhonov regularization to control noise amplification."
     params_model = SenseParams
 
     def run(self, task: ReconstructionTask, kdata: KData, params: SenseParams) -> IData:
         reconstruction = RegularizedIterativeSENSEReconstruction(
             kdata,
-            csm=params.csm_algorithm.resolve(),
+            csm=params.csm_algorithm.resolve(task.calibration or kdata),
             n_iterations=params.iterations,
             regularization_weight=params.regularization,
         )

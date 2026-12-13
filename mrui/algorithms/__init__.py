@@ -1,29 +1,28 @@
-"""Algorithm registry and implementations."""
+"""Register each reconstruction once for the API, forms and worker."""
 
-from __future__ import annotations
+from typing import TYPE_CHECKING, Annotated, Union
 
-from typing import Any
+from pydantic import Field, TypeAdapter
 
-from mrui.algorithms.base import AlgorithmId, ReconstructionAlgorithm
+from mrui.algorithms.base import AlgorithmParamsBase
 from mrui.algorithms.direct_reconstruction import DirectReconstructionAlgorithm
 from mrui.algorithms.sense import SenseAlgorithm
 
-ALGORITHMS: tuple[ReconstructionAlgorithm[Any], ...] = (
+ALGORITHMS = (
     DirectReconstructionAlgorithm(),
     SenseAlgorithm(),
 )
-
-_ALGORITHMS_BY_ID: dict[AlgorithmId, ReconstructionAlgorithm[Any]] = {
-    algorithm.id: algorithm for algorithm in ALGORITHMS
-}
+_BY_ID = {algorithm.id: algorithm for algorithm in ALGORITHMS}
 
 
-def list_algorithms() -> tuple[ReconstructionAlgorithm[Any], ...]:
-    return ALGORITHMS
+def get_algorithm(algorithm_id: str):
+    return _BY_ID[algorithm_id]
 
 
-def get_algorithm(algorithm_id: AlgorithmId) -> ReconstructionAlgorithm[Any]:
-    return _ALGORITHMS_BY_ID[algorithm_id]
+if TYPE_CHECKING:
+    AlgorithmParams = AlgorithmParamsBase
+else:
+    _models = tuple(algorithm.params_model for algorithm in ALGORITHMS)
+    AlgorithmParams = Annotated[Union[_models], Field(discriminator="algorithm")]
 
-
-__all__ = ["ALGORITHMS", "get_algorithm", "list_algorithms"]
+params_adapter = TypeAdapter(AlgorithmParams)

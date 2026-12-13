@@ -4,36 +4,31 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
+import h5py
 import numpy as np
+import torch
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from huey import SqliteHuey
 from mr2.data import IData
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
-import torch
 
-from pydantic import TypeAdapter
-
-from mrui.algorithms import list_algorithms as list_algorithm_specs
-from mrui.algorithms.base import (
-    AlgorithmId,
-    AlgorithmParamsBase,
-    DownloadFormat,
-    TrajectoryCalculator,
-)
+from mrui.algorithms import ALGORITHMS, params_adapter
+from mrui.algorithms.base import DownloadFormat, TrajectoryCalculator
 from mrui.deps import get_huey, get_settings
 from mrui.job_status import JobStatus
 from mrui.jobs import run_reconstruction_job_task
 from mrui.models import (
     AlgorithmInfo,
-    AlgorithmParams,
     AlgorithmsResponse,
     CreateJobResponse,
     Job,
     JobsListResponse,
+    ParameterField,
 )
 from mrui.settings import Settings
 from mrui.storage import (
@@ -88,26 +83,30 @@ def _resolve_batch_indices(batch: str | None, batch_dims: tuple[int, ...]) -> li
     return batch_indices
 
 
-def _load_rss_volume(job: Job, settings: Settings) -> tuple[Job, torch.Tensor]:
-    """Load MR2 result data, persist full shape metadata, and return RSS volume."""
+def _load_result(result_file: Path) -> IData:
+    try:
+        return IData.from_file(result_file)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="failed to load result") from exc
+
+
+def _load_image(job: Job, settings: Settings) -> tuple[Job, IData]:
     result_file = Path(settings.results_dir) / f"{job.id}.h5"
     if not result_file.exists():
         raise HTTPException(status_code=404, detail="result missing")
 
-    try:
-        idata = IData.from_mr2(result_file)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail="failed to load result") from exc
-
+    idata = _load_result(result_file)
     result_shape = list(idata.shape)
     if job.result_shape != result_shape:
         job = job.model_copy(update={"result_shape": result_shape})
         save_job(job, Path(settings.results_dir))
 
-    rss_volume = (
-        idata.rss(keepdim=False).detach().cpu().to(dtype=torch.float32).contiguous()
-    )
-    return job, rss_volume
+    return job, idata
+
+
+def _load_rss_volume(job: Job, settings: Settings) -> torch.Tensor:
+    _, idata = _load_image(job, settings)
+    return idata.rss().detach().cpu().float().contiguous()
 
 
 def _load_finished_job(job_id: str, settings: Settings) -> Job:
@@ -118,27 +117,6 @@ def _load_finished_job(job_id: str, settings: Settings) -> Job:
     job = load_job(metadata_path)
     if job.status != JobStatus.FINISHED:
         raise HTTPException(status_code=409, detail="job not finished")
-    return job
-
-
-def _ensure_result_shape(job: Job, settings: Settings) -> Job:
-    """Populate missing result shape metadata from the stored MR2 result file."""
-    if job.result_shape is not None:
-        return job
-
-    result_file = Path(settings.results_dir) / f"{job.id}.h5"
-    if not result_file.exists():
-        return job
-
-    try:
-        idata = IData.from_mr2(result_file)
-    except Exception:
-        return job
-
-    result_shape = list(idata.shape)
-    if job.result_shape != result_shape:
-        job = job.model_copy(update={"result_shape": result_shape})
-        save_job(job, Path(settings.results_dir))
     return job
 
 
@@ -175,16 +153,29 @@ def health() -> HealthResponse:
 def list_algorithms() -> AlgorithmsResponse:
     """Return available reconstruction algorithms and their default params."""
     algorithms: list[AlgorithmInfo] = []
-    for algorithm in list_algorithm_specs():
-        default_params: AlgorithmParams = TypeAdapter(AlgorithmParams).validate_python(
-            algorithm.params_model().model_dump()
-        )
+    for algorithm in ALGORITHMS:
+        model = algorithm.params_model
+        defaults = model()
+        schema = model.model_json_schema()
+        fields = []
+        for key, prop in schema["properties"].items():
+            if key in {"algorithm", "pulseq_filename"}:
+                continue
+            if "$ref" in prop:
+                prop = schema["$defs"][prop["$ref"].split("/")[-1]] | prop
+            # Custom forms handle structured settings such as lists or nested models.
+            if prop.get("type") not in {"number", "integer", "boolean", "string"}:
+                continue
+            if "enum" in prop and prop["type"] != "string":
+                continue
+            fields.append(ParameterField.model_validate({"key": key, **prop}))
         algorithms.append(
             AlgorithmInfo(
-                id=algorithm.id,
+                id=defaults.algorithm,
                 name=algorithm.name,
                 description=algorithm.description,
-                default_params=default_params,
+                default_params=defaults,
+                fields=fields,
             )
         )
     return AlgorithmsResponse(algorithms=algorithms)
@@ -195,7 +186,7 @@ def create_job(
     file: UploadFile = File(...),
     pulseq_file: UploadFile | None = File(None),
     name: str | None = Form(None),
-    algorithm: AlgorithmId = Form(AlgorithmId.DIRECT_RECONSTRUCTION),
+    algorithm: str = Form("direct_reconstruction"),
     params: str | None = Form(None),
     settings: Settings = Depends(get_settings),
 ) -> CreateJobResponse:
@@ -227,49 +218,39 @@ def create_job(
         pulseq_filename = Path(pulseq_file.filename or "trajectory.seq").name
         parsed_params["pulseq_filename"] = pulseq_filename
 
-    params_model: AlgorithmParams = TypeAdapter(AlgorithmParams).validate_python(
-        parsed_params
-    )
+        if pulseq_filename == input_filename:
+            raise HTTPException(
+                status_code=400, detail="Input and Pulseq filenames must differ"
+            )
+
+    try:
+        params_model = params_adapter.validate_python(parsed_params)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()[0]["msg"]) from exc
     if params_model.algorithm != algorithm:
         raise HTTPException(status_code=400, detail="algorithm mismatch")
-    if pulseq_file is not None and not isinstance(params_model, AlgorithmParamsBase):
-        raise HTTPException(
-            status_code=400, detail="pulseq_file is not supported for this algorithm"
-        )
     if (
-        isinstance(params_model, AlgorithmParamsBase)
-        and params_model.trajectory_calculator == TrajectoryCalculator.PYPULSEQ
+        params_model.trajectory_calculator == TrajectoryCalculator.PYPULSEQ
         and pulseq_file is None
     ):
         raise HTTPException(
             status_code=400, detail="pulseq_file is required for pypulseq trajectory"
         )
-    if (
-        isinstance(params_model, AlgorithmParamsBase)
-        and params_model.trajectory_calculator != TrajectoryCalculator.PYPULSEQ
-        and pulseq_file is not None
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="pulseq_file can only be set with pypulseq trajectory",
-        )
 
-    try:
-        with input_path.open("wb") as output_handle:
-            while chunk := file.file.read(1024 * 1024):
-                output_handle.write(chunk)
-    finally:
-        file.file.close()
-
+    with file.file, input_path.open("wb") as target:
+        shutil.copyfileobj(file.file, target)
     if pulseq_file is not None and pulseq_filename is not None:
-        pulseq_path = inputs_dir / f"{job_id}_{pulseq_filename}"
-        try:
-            with pulseq_path.open("wb") as output_handle:
-                while chunk := pulseq_file.file.read(1024 * 1024):
-                    output_handle.write(chunk)
-        finally:
-            pulseq_file.file.close()
+        with (
+            pulseq_file.file,
+            (inputs_dir / f"{job_id}_{pulseq_filename}").open("wb") as target,
+        ):
+            shutil.copyfileobj(pulseq_file.file, target)
 
+    task = run_reconstruction_job_task.s(
+        job_id=job_id,
+        input_path=str(input_path),
+        output_path=str(output_path),
+    )
     job = Job(
         id=job_id,
         name=job_name,
@@ -277,12 +258,8 @@ def create_job(
         algorithm=algorithm,
         params=params_model,
         result_shape=None,
-        available_formats=[
-            DownloadFormat.NPY,
-            DownloadFormat.NII,
-            DownloadFormat.H5,
-            DownloadFormat.DICOM,
-        ],
+        queue_task_id=task.id,
+        available_formats=list(DownloadFormat),
         created_at=datetime.now(tz=timezone.utc),
         input_filename=input_filename,
         input_available=True,
@@ -291,18 +268,7 @@ def create_job(
     )
     save_job(job, results_dir)
 
-    task = run_reconstruction_job_task(
-        job_id=job_id,
-        algorithm_id=algorithm.value,
-        input_path=str(input_path),
-        output_path=str(output_path),
-        params_payload=TypeAdapter(AlgorithmParams).dump_python(
-            params_model, mode="json"
-        ),
-    )
-    job = job.model_copy(update={"queue_task_id": task.id})
-    save_job(job, results_dir)
-
+    get_huey().enqueue(task)
     return CreateJobResponse(job=job)
 
 
@@ -340,12 +306,14 @@ def get_job_detail(
     job = load_job(metadata_path)
 
     job = _cancel_if_revoked(job, results_dir, huey)
-    if job.status == JobStatus.FINISHED:
-        job = _ensure_result_shape(job, settings)
-        if job.result_available and job.result_shape is None:
-            job, _ = _load_rss_volume(job, settings)
-
-    return _annotate_availability(job, settings)
+    job = _annotate_availability(job, settings)
+    if (
+        job.status == JobStatus.FINISHED
+        and job.result_available
+        and job.result_shape is None
+    ):
+        job, _ = _load_image(job, settings)
+    return job
 
 
 @api_router.get(
@@ -360,7 +328,7 @@ def get_job_volume(
 ) -> Response:
     """Return one RSS volume as raw float32 bytes for the requested batch index."""
     job = _load_finished_job(job_id, settings)
-    _, rss_volume = _load_rss_volume(job, settings)
+    rss_volume = _load_rss_volume(job, settings)
     batch_indices = _resolve_batch_indices(batch, rss_volume.shape[:-3])
     selection = tuple(batch_indices) + (slice(None), slice(None), slice(None))
     volume = rss_volume[selection].to(dtype=torch.float32).contiguous()
@@ -378,6 +346,37 @@ def get_job_volume(
     )
 
 
+ImageComponent = Literal["magnitude", "phase", "real", "imaginary"]
+
+
+def _display_values(
+    data: torch.Tensor, axis: int, component: ImageComponent, coil: int | None
+) -> torch.Tensor:
+    """Combine coils only for magnitude. RSS has no phase."""
+    if coil is None:
+        if component == "magnitude":
+            return torch.linalg.vector_norm(data, dim=axis).float()
+        if data.shape[axis] != 1:
+            raise HTTPException(400, "Select a coil to view complex components")
+        coil = 0
+    if not 0 <= coil < data.shape[axis]:
+        raise HTTPException(400, "Coil index out of range")
+    values = data.select(axis, coil)
+    match component:
+        case "magnitude":
+            return values.abs().float()
+        case "phase":
+            return values.angle().float()
+        case "real":
+            return values.real.float()
+        case "imaginary":
+            return (
+                values.imag.float()
+                if values.is_complex()
+                else torch.zeros_like(values).float()
+            )
+
+
 @api_router.get(
     "/jobs/{job_id}/slice",
     response_class=Response,
@@ -389,38 +388,37 @@ def get_job_slice(
     index: int,
     batch: str | None = None,
     settings: Settings = Depends(get_settings),
+    component: ImageComponent = "magnitude",
+    coil: int | None = None,
 ) -> Response:
-    """Return one 2D RSS slice as raw float32 bytes for the requested orientation."""
+    """Return one 2D image slice as raw float32 bytes for the requested orientation."""
     job = _load_finished_job(job_id, settings)
 
-    valid_orientations = {"yx", "zx", "zy"}
-    if orientation not in valid_orientations:
+    axis = {"yx": 0, "zx": 1, "zy": 2}.get(orientation)
+    if axis is None:
         raise HTTPException(status_code=400, detail="invalid orientation")
 
-    _, rss_volume = _load_rss_volume(job, settings)
-    batch_dims = rss_volume.shape[:-3]
-    batch_indices = _resolve_batch_indices(batch, batch_dims)
-    z_size, y_size, x_size = rss_volume.shape[-3:]
-    if orientation == "yx":
-        max_index = z_size
-    elif orientation == "zx":
-        max_index = y_size
-    else:
-        max_index = x_size
-
-    if index < 0 or index >= max_index:
-        raise HTTPException(status_code=400, detail="slice index out of range")
-
-    prefix = tuple(batch_indices)
-    if orientation == "yx":
-        selection = prefix + (index, slice(None), slice(None))
-    elif orientation == "zx":
-        selection = prefix + (slice(None), index, slice(None))
-    else:
-        selection = prefix + (slice(None), slice(None), index)
-    slice_data = rss_volume[selection]
-
-    payload = slice_data.to(dtype=torch.float32).contiguous()
+    # MR2 stores (..., coils, z, y, x). Select the plane before combining coils.
+    result_file = Path(settings.results_dir) / f"{job.id}.h5"
+    if not result_file.exists():
+        raise HTTPException(status_code=404, detail="result missing")
+    with h5py.File(result_file, "r") as result:
+        data = result["data"]
+        if not isinstance(data, h5py.Dataset):
+            raise HTTPException(status_code=500, detail="Invalid MR2 image data")
+        shape = tuple(job.result_shape or data.shape)
+        batch_indices = _resolve_batch_indices(batch, shape[:-4])
+        if not 0 <= index < shape[axis - 3]:
+            raise HTTPException(status_code=400, detail="slice index out of range")
+        spatial: list[int | slice] = [slice(None)] * 3
+        spatial[axis] = index
+        if data.shape == shape:
+            plane = torch.from_numpy(data[(*batch_indices, slice(None), *spatial)])
+        else:
+            # MR2 can store repeated axes as singletons.
+            _, image = _load_image(job, settings)
+            plane = image.data.expand(shape)[(*batch_indices, slice(None), *spatial)]
+        payload = _display_values(plane, 0, component, coil)
 
     headers = {
         "X-Slice-Shape": ",".join(str(dim) for dim in payload.shape),
@@ -441,6 +439,11 @@ def get_job_slice(
 class WindowStatsResponse(BaseModel):
     p01: float
     p99: float
+    robust: tuple[float, float]
+    extent: tuple[float, float]
+    histogram: list[int]
+    spacing: tuple[float, float, float]
+    batch_labels: list[str]
 
 
 @api_router.get(
@@ -452,19 +455,54 @@ def get_window_stats(
     job_id: str,
     batch: str | None = None,
     settings: Settings = Depends(get_settings),
+    component: ImageComponent = "magnitude",
+    coil: int | None = None,
 ) -> WindowStatsResponse:
-    """Return p01/p99 windowing statistics for the selected RSS volume."""
+    """Return intensity distribution and geometry for the selected display component."""
     job = _load_finished_job(job_id, settings)
-    _, rss_volume = _load_rss_volume(job, settings)
-    batch_dims = rss_volume.shape[:-3]
-    batch_indices = _resolve_batch_indices(batch, batch_dims)
-    selection = tuple(batch_indices) + (slice(None), slice(None), slice(None))
-    volume = rss_volume[selection].to(dtype=torch.float32)
+    _, image = _load_image(job, settings)
+    batch_dims = image.shape[:-4]
+    indices = _resolve_batch_indices(batch, batch_dims)
+    labels = []
+    for axis, size in enumerate(batch_dims):
+        names = [
+            name
+            for name, counter in image.header.idx.items()
+            if size > 1
+            and counter.ndim >= len(image.shape) - axis
+            and counter.shape[axis - len(image.shape)] == size
+        ]
+        labels.append(names[0].capitalize() if len(names) == 1 else f"Dim {axis + 1}")
 
-    # Keep percentiles in NumPy: torch.quantile has known issues for large arrays in this path.
-    volume_np = volume.numpy()
-    p01, p99 = float(np.percentile(volume_np, 1)), float(np.percentile(volume_np, 99))
-    return WindowStatsResponse(p01=p01, p99=p99)
+    # Keep one intensity window across the slices of a 2D stack.
+    selection = tuple(
+        slice(None) if label == "Slice" else i
+        for i, label in zip(indices, labels, strict=True)
+    )
+    data = image.data.expand(image.shape)[selection]
+    values = _display_values(data, -4, component, coil).numpy()
+    finite = values[np.isfinite(values)]
+    if not finite.size:
+        finite = np.array([0.0])
+    lo, p001, p01, p99, p999, hi = np.percentile(finite, [0, 0.1, 1, 99, 99.9, 100])
+    if lo == hi:
+        hi = lo + max(1.0, abs(lo) * 0.01)
+    if p01 == p99:
+        p01, p99 = lo, hi
+    if p001 == p999:
+        p001, p999 = lo, hi
+    histogram, _ = np.histogram(finite, bins=128, range=(lo, hi))
+    z, y, x = image.header.resolution.zyx
+    spacing = (float(z) * 1000, float(y) * 1000, float(x) * 1000)
+    return WindowStatsResponse(
+        p01=float(p01),
+        p99=float(p99),
+        robust=(float(p001), float(p999)),
+        extent=(float(lo), float(hi)),
+        histogram=histogram.tolist(),
+        spacing=spacing,
+        batch_labels=labels,
+    )
 
 
 @api_router.post(
@@ -533,15 +571,12 @@ def download_job_result(
             media_type="application/octet-stream",
         )
 
-    try:
-        idata = IData.from_mr2(result_file)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail="failed to load result") from exc
-
+    idata = _load_result(result_file)
     export_dir = Path(tempfile.mkdtemp(prefix="mrui-export-"))
+    basename = Path(job.name).name or "result"
 
     if format == DownloadFormat.NPY:
-        export_path = export_dir / f"{job.name}.npy"
+        export_path = export_dir / f"{basename}.npy"
         np.save(export_path, idata.data.detach().cpu().numpy())
         return FileResponse(
             export_path,
@@ -551,7 +586,7 @@ def download_job_result(
         )
 
     if format == DownloadFormat.NII:
-        export_path = export_dir / f"{job.name}.nii"
+        export_path = export_dir / f"{basename}.nii"
         idata.to_nifti(export_path)
         return FileResponse(
             export_path,
@@ -565,7 +600,7 @@ def download_job_result(
         idata.to_dicom_folder(dicom_dir, series_description=job.name)
         zip_path = Path(
             shutil.make_archive(
-                str(export_dir / f"{job.name}_dicom"),
+                str(export_dir / f"{basename}_dicom"),
                 "zip",
                 root_dir=dicom_dir,
             )
