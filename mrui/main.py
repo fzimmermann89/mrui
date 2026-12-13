@@ -4,6 +4,7 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal
 
 import h5py
@@ -12,13 +13,18 @@ import torch
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from huey import SqliteHuey
-from mr2.data import IData
+from mr2.data import IData, KData
+from mr2.data.enums import TrajType
 from pydantic import BaseModel, ValidationError
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
 
 from mrui.algorithms import ALGORITHMS, params_adapter
-from mrui.algorithms.base import DensityCompensationParams, DownloadFormat
+from mrui.algorithms.base import (
+    DensityCompensationParams,
+    DownloadFormat,
+    ReconstructionTask,
+)
 from mrui.deps import get_huey, get_settings
 from mrui.job_status import WAITING, JobStatus
 from mrui.jobs import run_reconstruction_job_task
@@ -630,6 +636,89 @@ def download_job_result(
     raise HTTPException(status_code=400, detail="unsupported download format")
 
 
+def _job_input(job_id: str, settings: Settings) -> tuple[Job, Path]:
+    metadata_path = Path(settings.results_dir) / f"{job_id}.json"
+    if not metadata_path.exists():
+        raise HTTPException(status_code=404, detail="job not found")
+    job = load_job(metadata_path)
+    input_path = Path(settings.inputs_dir) / f"{job_id}_{job.input_filename}"
+    if not input_path.exists():
+        raise HTTPException(status_code=404, detail="input missing")
+    return job, input_path
+
+
+# MRtwo loads a complete measurement. Allow only one viewer read per process.
+_kspace_lock = Lock()
+
+
+@api_router.get(
+    "/jobs/{job_id}/kspace",
+    response_class=Response,
+    operation_id="get_job_kspace",
+)
+def get_job_kspace(
+    job_id: str,
+    coil: int = 0,
+    partition: int = 0,
+    batch: str | None = None,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Return one input plane as consecutive log magnitude and phase byte arrays."""
+    job, path = _job_input(job_id, settings)
+    task = ReconstructionTask(job.id, path, Path(settings.results_dir) / f"{job.id}.h5")
+    with _kspace_lock:
+        try:
+            trajectory = job.params.trajectory_calculator.resolve(
+                task=task, pulseq_filename=job.params.pulseq_filename
+            )
+            raw = KData.from_file(path, trajectory=trajectory)
+        except Exception as exc:
+            raise HTTPException(422, "Cannot read input data or trajectory") from exc
+
+        *batches, coils, partitions, rows, columns = raw.data.shape
+        indices = _resolve_batch_indices(batch, tuple(batches))
+        if not (0 <= coil < coils and 0 <= partition < partitions):
+            raise HTTPException(400, "Coil or partition out of range")
+
+        # Keep the center sample when subsampling large planes.
+        stride = (max(rows, columns) + 1023) // 1024
+        plane = raw.data[
+            *indices,
+            coil,
+            partition,
+            (rows // 2) % stride :: stride,
+            (columns // 2) % stride :: stride,
+        ].numpy()
+        traj = raw.traj
+        cartesian = (
+            traj.kz.shape[-2:] == (1, 1)
+            and traj.ky.shape[-1] == traj.kx.shape[-2] == 1
+            and traj.ky.shape[-2] == rows
+            and traj.kx.shape[-1] == columns
+            and all(TrajType.ONGRID in axis for axis in traj.type_along_kzyx)
+        )
+        metadata = {
+            "shape": list(raw.data.shape),
+            "display": plane.shape,
+            "indices": [*indices, coil, partition],
+            "cartesian": cartesian,
+        }
+        plane = np.where(np.isfinite(plane), plane, 0)
+        magnitude = np.abs(plane)
+        peak = magnitude.max()
+        if peak > 0:
+            magnitude /= peak
+        # Map -80..0 dB relative to this plane and -pi..pi to 8-bit grayscale.
+        log_magnitude = 1 + np.log10(np.maximum(magnitude, 1e-4)) / 4
+        phase = (np.angle(plane) / np.pi + 1) / 2
+        pixels = np.stack((log_magnitude, phase))
+        return Response(
+            np.rint(pixels * 255).astype(np.uint8).tobytes(),
+            media_type="application/octet-stream",
+            headers={"X-Kspace": json.dumps(metadata)},
+        )
+
+
 @api_router.get(
     "/jobs/{job_id}/input",
     response_class=FileResponse,
@@ -640,13 +729,7 @@ def download_job_input(
     settings: Settings = Depends(get_settings),
 ) -> FileResponse:
     """Download the original uploaded input file for a job."""
-    metadata_path = Path(settings.results_dir) / f"{job_id}.json"
-    if not metadata_path.exists():
-        raise HTTPException(status_code=404, detail="job not found")
-    job = load_job(metadata_path)
-    input_path = Path(settings.inputs_dir) / f"{job_id}_{job.input_filename}"
-    if not input_path.exists():
-        raise HTTPException(status_code=404, detail="input missing")
+    job, input_path = _job_input(job_id, settings)
     return FileResponse(
         input_path,
         filename=job.input_filename,
