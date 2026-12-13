@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 import logging
+from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
 from traceback import format_exception
 
-from mrui.algorithms import AlgorithmParams, get_algorithm
-from mrui.algorithms.base import ReconstructionResult, ReconstructionTask
-from mrui.job_status import JobStatus
+from huey.api import Task
+
+from mrui.algorithms import get_algorithm
+from mrui.algorithms.base import ReconstructionTask
+from mrui.job_status import WAITING, JobStatus
 from mrui.queue import huey
-from mrui.storage import load_job, update_job
+from mrui.storage import locked_job, save_job
 
 
 class _ListHandler(logging.Handler):
@@ -20,117 +23,85 @@ class _ListHandler(logging.Handler):
         self._messages.append(self.format(record))
 
 
-def run_reconstruction_job(
-    *,
-    job_id: str | None = None,
-    input_path: str,
-    output_path: str,
-    params: AlgorithmParams,
-) -> ReconstructionResult:
-    """Run a reconstruction algorithm and persist result metadata.
-
-    Parameters
-    ----------
-    job_id
-        Job identifier.
-    input_path
-        Input file path.
-    output_path
-        Output file path.
-    params
-        Typed algorithm params model.
-
-    Returns
-    -------
-    Reconstruction result metadata.
-    """
-
-    resolved_job_id = job_id or Path(output_path).stem
-    task = ReconstructionTask(
-        job_id=resolved_job_id,
-        input_path=Path(input_path),
-        output_path=Path(output_path),
-    )
-    log_messages: list[str] = []
-    handler = _ListHandler(log_messages)
-    handler.setFormatter(
-        logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
-    )
-    logger = logging.getLogger()
-    previous_level = logger.level
-    logger.addHandler(handler)
-    if previous_level > logging.INFO:
-        logger.setLevel(logging.INFO)
-    try:
-        result = get_algorithm(params.algorithm)(task, params)
-    except Exception as exc:
-        update_job(
-            results_dir=Path(output_path).parent,
-            job_id=resolved_job_id,
-            status=JobStatus.FAILED,
-            error="".join(format_exception(exc)),
-            log_messages=log_messages,
-        )
-        raise
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous_level)
-
-    stored_job = load_job(Path(output_path).parent / f"{resolved_job_id}.json")
-    if stored_job.cancel_requested:
-        update_job(
-            results_dir=Path(output_path).parent,
-            job_id=resolved_job_id,
-            status=JobStatus.STOPPED,
-            error="Aborted by user",
-            log_messages=log_messages,
-        )
-        return result
-
-    update_job(
-        results_dir=Path(output_path).parent,
-        job_id=resolved_job_id,
-        status=JobStatus.FINISHED,
-        result_shape=result.result_shape,
-        error=None,
-        log_messages=log_messages,
-    )
-    return result
+class _Canceled(Exception):
+    pass
 
 
 @huey.task(context=True)
 def run_reconstruction_job_task(
-    *,
-    job_id: str,
-    input_path: str,
-    output_path: str,
-    # Accept queued jobs created before parameters were read from job metadata.
-    algorithm_id: str | None = None,
-    params_payload: dict[str, object] | None = None,
-    task: object | None = None,
+    *, job_id: str, input_path: str, output_path: str, task: Task
 ) -> None:
-    output_parent = Path(output_path).parent
-    job = load_job(output_parent / f"{job_id}.json")
-    if job.cancel_requested:
-        update_job(
-            results_dir=output_parent,
-            job_id=job_id,
-            status=JobStatus.CANCELED,
-            error="Aborted by user",
+    output = Path(output_path)
+    directory = output.parent
+    marker = directory / f"{job_id}.running"
+    with locked_job(directory, job_id) as job:
+        if job is None or job.status not in WAITING or job.queue_task_id != task.id:
+            return
+        if job.cancel_requested:
+            job.status = JobStatus.CANCELED
+            save_job(job, directory)
+            return
+        running = marker.open("w")
+        flock(running, LOCK_EX | LOCK_NB)
+        job.status = JobStatus.STARTED
+        job.stage = "Starting"
+        save_job(job, directory)
+
+    def progress(stage: str, iteration: int | None) -> None:
+        with locked_job(directory, job_id) as current:
+            if (
+                current is None
+                or current.status != JobStatus.STARTED
+                or current.cancel_requested
+            ):
+                raise _Canceled
+            current.stage = stage
+            current.iteration = iteration
+            save_job(current, directory)
+
+    with running:
+        reconstruction = ReconstructionTask(
+            job_id, Path(input_path), output, progress=progress
         )
-        return
+        messages: list[str] = []
+        handler = _ListHandler(messages)
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s | %(levelname)s | %(name)s | %(message)s")
+        )
+        logger = logging.getLogger()
+        previous_level = logger.level
+        logger.addHandler(handler)
+        if previous_level > logging.INFO:
+            logger.setLevel(logging.INFO)
+        result = None
+        failure = None
+        try:
+            result = get_algorithm(job.algorithm)(reconstruction, job.params)
+        except _Canceled:
+            pass
+        except Exception as exc:
+            failure = exc
+        finally:
+            logger.removeHandler(handler)
+            logger.setLevel(previous_level)
 
-    queue_task_id = getattr(task, "id", None)
-    update_job(
-        results_dir=output_parent,
-        job_id=job_id,
-        status=JobStatus.STARTED,
-        queue_task_id=queue_task_id,
-    )
-
-    run_reconstruction_job(
-        job_id=job_id,
-        input_path=input_path,
-        output_path=output_path,
-        params=job.params,
-    )
+        # An abort can arrive during an opaque solver call, save, or exception.
+        with locked_job(directory, job_id) as current:
+            marker.unlink(missing_ok=True)
+            if current is None or current.status != JobStatus.STARTED:
+                return
+            current.log_messages = messages
+            current.stage = None
+            current.iteration = None
+            if current.cancel_requested:
+                output.unlink(missing_ok=True)
+                current.status = JobStatus.STOPPED
+            elif failure is not None:
+                current.status = JobStatus.FAILED
+                current.error = "".join(format_exception(failure))
+            elif result is not None:
+                current.status = JobStatus.FINISHED
+                current.result_shape = list(result.result_shape)
+            save_job(current, directory)
+        if failure is not None and not current.cancel_requested:
+            raise failure

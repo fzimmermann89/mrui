@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from mrui.job_status import JobStatus
 from mrui.models import Job
 
 
@@ -47,48 +48,33 @@ def list_jobs_from_disk(results_dir: Path) -> list[Job]:
     return jobs
 
 
-def update_job(
-    *,
-    results_dir: Path,
-    job_id: str,
-    status: JobStatus | None = None,
-    result_shape: tuple[int, ...] | None = None,
-    error: str | None = None,
-    log_messages: list[str] | None = None,
-    queue_task_id: str | None = None,
-    cancel_requested: bool | None = None,
-) -> None:
-    """Update stored job metadata fields.
-
-    Parameters
-    ----------
-    results_dir
-        Directory where metadata is stored.
-    job_id
-        Job identifier.
-    status
-        Optional status update.
-    result_shape
-        Optional result shape update.
-    """
-
-    metadata_path = job_metadata_path(results_dir, job_id)
-    if not metadata_path.exists():
+@contextmanager
+def locked_job(results_dir: Path, job_id: str):
+    """Serialize short read-modify-write operations across API and worker processes."""
+    if not results_dir.exists():
+        yield None
         return
-    job = load_job(metadata_path)
-    updated = job.model_copy(
-        update={
-            "status": status or job.status,
-            "result_shape": list(result_shape) if result_shape is not None else job.result_shape,
-            "error": error if error is not None else job.error,
-            "log_messages": log_messages if log_messages is not None else job.log_messages,
-            "queue_task_id": queue_task_id if queue_task_id is not None else job.queue_task_id,
-            "cancel_requested": cancel_requested
-            if cancel_requested is not None
-            else job.cancel_requested,
-        }
-    )
-    save_job(updated, results_dir)
+    # The JSON inode changes on each atomic replace, so lock a stable file.
+    with (results_dir / ".jobs.lock").open("a") as lock:
+        flock(lock, LOCK_EX)
+        path = job_metadata_path(results_dir, job_id)
+        try:
+            job = load_job(path)
+        except FileNotFoundError:
+            job = None
+        yield job
+
+
+def worker_active(results_dir: Path, job_id: str) -> bool:
+    """The OS releases the worker's lock even if it exits mid-reconstruction."""
+    try:
+        with (results_dir / f"{job_id}.running").open() as marker:
+            flock(marker, LOCK_EX | LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
 
 
 def delete_job(

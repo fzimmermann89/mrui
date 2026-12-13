@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
-import { useJob, useJobs, useAlgorithms } from "@/api/client";
+import { isActive, jobStatus } from "./jobStatus";
+import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { getDownloadUrl, getInputDownloadUrl } from "@/api/client";
 import { Columns2, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
   const { data: algorithmsData } = useAlgorithms();
   const { data: jobs } = useJobs();
   const [compareId, setCompareId] = useState("");
+  const abortJob = useAbortJob();
   const [showLogs, setShowLogs] = useState(false);
 
   if (isLoading) {
@@ -59,8 +61,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
   }
 
   const isFinished = job.status === "finished";
-  const isFailed = ["failed", "stopped", "canceled"].includes(job.status);
-  const isProcessing = job.status === "started";
+  const isFailed = job.status === "failed";
   const hasResult = isFinished && job.result_available !== false;
 
   const candidates = (jobs?.jobs ?? [])
@@ -266,10 +267,24 @@ export function JobDetail({ jobId }: JobDetailProps) {
             <AlertCircle className="h-6 w-6 opacity-40" />
             <p className="text-sm">The result file is no longer available.</p>
           </div>
-        ) : !showLogs && isProcessing ? (
+        ) : !showLogs && isActive(job) ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)] gap-2">
-            <Loader2 className="h-6 w-6 animate-spin" />
-            <p className="text-sm">Processing...</p>
+            {job.iteration != null && "iterations" in job.params ? (
+              <progress aria-label="Reconstruction iterations" className="w-56 h-2 accent-primary" value={job.iteration} max={job.params.iterations} />
+            ) : (
+              <Loader2 className="h-6 w-6 animate-spin" />
+            )}
+            <p role="status" className="text-sm">{jobStatus(job)}</p>
+            {job.cancel_requested ? (
+              <p className="text-xs">Waiting for the current operation to finish.</p>
+            ) : (
+              <Button size="sm" variant="outline" disabled={abortJob.isPending} onClick={() => abortJob.mutate(job.id)}>
+                Cancel job
+              </Button>
+            )}
+            {abortJob.isError && abortJob.variables === job.id && !job.cancel_requested && (
+              <p className="text-sm text-destructive">Could not cancel this job. Try again.</p>
+            )}
           </div>
         ) : !showLogs && isFailed ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-destructive)] p-6 gap-2">
@@ -285,7 +300,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
           </div>
         ) : !showLogs ? (
           <div className="h-full flex items-center justify-center text-[var(--color-muted-foreground)]">
-            <p className="text-sm">Waiting in queue...</p>
+            <p className="text-sm">{jobStatus(job)}</p>
           </div>
         ) : null}
       </div>

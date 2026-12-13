@@ -245,7 +245,7 @@ export function useAbortJob() {
 
   return useMutation({
     mutationFn: abortJob,
-    onSuccess: (_data, jobId) => {
+    onSettled: (_data, _error, jobId) => {
       queryClient.invalidateQueries({ queryKey: ["jobs"] });
       queryClient.invalidateQueries({ queryKey: ["job", jobId] });
     },

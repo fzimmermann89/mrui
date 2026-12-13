@@ -20,7 +20,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from mrui.algorithms import ALGORITHMS, params_adapter
 from mrui.algorithms.base import DensityCompensationParams, DownloadFormat
 from mrui.deps import get_huey, get_settings
-from mrui.job_status import JobStatus
+from mrui.job_status import WAITING, JobStatus
 from mrui.jobs import run_reconstruction_job_task
 from mrui.models import (
     AlgorithmInfo,
@@ -36,7 +36,9 @@ from mrui.storage import (
     ensure_io_directories,
     list_jobs_from_disk,
     load_job,
+    locked_job,
     save_job,
+    worker_active,
 )
 
 
@@ -56,7 +58,8 @@ def _annotate_availability(job: Job, settings: Settings) -> Job:
     return job.model_copy(
         update={
             "input_available": input_path.exists(),
-            "result_available": result_path.exists(),
+            "result_available": job.status == JobStatus.FINISHED
+            and result_path.exists(),
         }
     )
 
@@ -99,7 +102,6 @@ def _load_image(job: Job, settings: Settings) -> tuple[Job, IData]:
     result_shape = list(idata.shape)
     if job.result_shape != result_shape:
         job = job.model_copy(update={"result_shape": result_shape})
-        save_job(job, Path(settings.results_dir))
 
     return job, idata
 
@@ -120,18 +122,33 @@ def _load_finished_job(job_id: str, settings: Settings) -> Job:
     return job
 
 
-def _cancel_if_revoked(job: Job, results_dir: Path, huey: SqliteHuey) -> Job:
-    """Mark queued jobs as canceled if their queue task has been revoked."""
-    if (
-        job.status == JobStatus.QUEUED
-        and job.queue_task_id
-        and huey.is_revoked(job.queue_task_id)
-    ):
-        job = job.model_copy(
-            update={"status": JobStatus.CANCELED, "error": "Aborted by user"}
-        )
-        save_job(job, results_dir)
-    return job
+def _current_job(job_id: str, results_dir: Path, huey: SqliteHuey) -> Job | None:
+    """Recover abandoned jobs without overwriting a concurrent worker update."""
+    with locked_job(results_dir, job_id) as current:
+        if current is None:
+            return None
+        if current.status in WAITING and (
+            current.cancel_requested
+            or (current.queue_task_id and huey.is_revoked(current.queue_task_id))
+        ):
+            current.status = JobStatus.CANCELED
+            current.cancel_requested = True
+        elif current.status == JobStatus.STARTED and not worker_active(
+            results_dir, job_id
+        ):
+            current.status = (
+                JobStatus.STOPPED if current.cancel_requested else JobStatus.FAILED
+            )
+            if not current.cancel_requested:
+                current.error = "Worker exited during reconstruction"
+            (results_dir / f"{job_id}.running").unlink(missing_ok=True)
+            (results_dir / f"{job_id}.h5").unlink(missing_ok=True)
+        else:
+            return current
+        current.stage = None
+        current.iteration = None
+        save_job(current, results_dir)
+        return current
 
 
 def _cleanup_temp_dir(path: Path) -> None:
@@ -272,7 +289,15 @@ def create_job(
     )
     save_job(job, results_dir)
 
-    get_huey().enqueue(task)
+    try:
+        get_huey().enqueue(task)
+    except Exception:
+        with locked_job(results_dir, job_id) as current:
+            if current is not None and current.status in WAITING:
+                current.status = JobStatus.FAILED
+                current.error = "Could not queue reconstruction"
+                save_job(current, results_dir)
+        raise
     return CreateJobResponse(job=job)
 
 
@@ -286,8 +311,11 @@ def list_jobs(
     results_dir = Path(settings.results_dir)
     updated_jobs: list[Job] = []
     for job in jobs:
-        job = _cancel_if_revoked(job, results_dir, huey)
-        updated_jobs.append(_annotate_availability(job, settings))
+        current = job
+        if job.status in WAITING or job.status == JobStatus.STARTED:
+            current = _current_job(job.id, results_dir, huey)
+        if current is not None:
+            updated_jobs.append(_annotate_availability(current, settings))
     return JobsListResponse(jobs=updated_jobs)
 
 
@@ -303,13 +331,9 @@ def get_job_detail(
 ) -> Job:
     """Return details for a single job."""
     results_dir = Path(settings.results_dir)
-    metadata_path = results_dir / f"{job_id}.json"
-    if not metadata_path.exists():
+    job = _current_job(job_id, results_dir, huey)
+    if job is None:
         raise HTTPException(status_code=404, detail="job not found")
-
-    job = load_job(metadata_path)
-
-    job = _cancel_if_revoked(job, results_dir, huey)
     job = _annotate_availability(job, settings)
     if (
         job.status == JobStatus.FINISHED
@@ -521,32 +545,19 @@ def abort_job(
 ) -> Job:
     """Abort a queued or running job and persist cancel metadata."""
     results_dir = Path(settings.results_dir)
-    metadata_path = results_dir / f"{job_id}.json"
-    if not metadata_path.exists():
-        raise HTTPException(status_code=404, detail="job not found")
+    with locked_job(results_dir, job_id) as job:
+        if job is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        if job.status in WAITING:
+            job.status = JobStatus.CANCELED
+        elif job.status != JobStatus.STARTED:
+            raise HTTPException(status_code=409, detail="job is not abortable")
+        job.cancel_requested = True
+        save_job(job, results_dir)
 
-    job = load_job(metadata_path)
-    if job.status in {
-        JobStatus.FINISHED,
-        JobStatus.FAILED,
-        JobStatus.CANCELED,
-        JobStatus.STOPPED,
-    }:
-        raise HTTPException(status_code=409, detail="job is not abortable")
-
-    if job.queue_task_id:
+    if job.status == JobStatus.CANCELED and job.queue_task_id:
         huey.revoke_by_id(job.queue_task_id, revoke_once=True)
-
-    next_status = JobStatus.CANCELED if job.status == JobStatus.QUEUED else job.status
-    job = job.model_copy(
-        update={
-            "status": next_status,
-            "error": "Aborted by user",
-            "cancel_requested": True,
-        }
-    )
-    save_job(job, results_dir)
-    return job
+    return _annotate_availability(job, settings)
 
 
 @api_router.get(
@@ -655,24 +666,10 @@ def delete_job_endpoint(
 ) -> Response:
     """Delete a terminal-state job and its associated files."""
     results_dir = Path(settings.results_dir)
-    metadata_path = results_dir / f"{job_id}.json"
-    if not metadata_path.exists():
+    job = _current_job(job_id, results_dir, huey)
+    if job is None:
         raise HTTPException(status_code=404, detail="job not found")
-
-    job = load_job(metadata_path)
-    effective_status = job.status
-    if (
-        effective_status == JobStatus.QUEUED
-        and job.queue_task_id
-        and huey.is_revoked(job.queue_task_id)
-    ):
-        effective_status = JobStatus.CANCELED
-    if effective_status not in {
-        JobStatus.FINISHED,
-        JobStatus.FAILED,
-        JobStatus.CANCELED,
-        JobStatus.STOPPED,
-    }:
+    if job.status in WAITING or job.status == JobStatus.STARTED:
         raise HTTPException(status_code=409, detail="job not deletable")
 
     delete_job(
