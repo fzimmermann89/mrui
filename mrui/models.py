@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from mrui.algorithms import AlgorithmParams
-from mrui.algorithms.base import DownloadFormat
+from mrui.algorithms.base import DownloadFormat, Encoding
 from mrui.job_status import JobStatus
 
 
@@ -48,6 +48,7 @@ class Job(BaseModel):
     result_shape: list[int] | None
     available_formats: list[DownloadFormat]
     created_at: datetime
+    encoding: Encoding | None = None
     input_filename: str
     input_available: bool = True
     result_available: bool = True

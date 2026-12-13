@@ -7,7 +7,8 @@ from pydantic import Field
 from mrui.algorithms.base import (
     AlgorithmParamsBase,
     ReconstructionAlgorithm,
-    ReconstructionTask,
+    ReconstructionContext,
+    coil_sensitivities,
 )
 
 
@@ -32,15 +33,18 @@ class GrappaAlgorithm(ReconstructionAlgorithm[GrappaParams]):
     params_model = GrappaParams
 
     def run(
-        self, task: ReconstructionTask, kdata: KData, params: GrappaParams
+        self,
+        kdata: KData,
+        params: GrappaParams,
+        context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
         width = 2 * params.kernel_radius + 1
         kernel = (1 if kdata.header.encoding_matrix.z == 1 else width, width, width)
         recon = GrappaReconstruction(
             kdata,
-            (task.calibration or kdata).acs(),
+            (context.calibration or kdata).acs(),
             kernel,
             regularization=params.regularization,
-            csm=params.csm_algorithm.resolve(task.calibration or kdata),
+            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
         )
         return recon(kdata)

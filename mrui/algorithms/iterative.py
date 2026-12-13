@@ -5,13 +5,13 @@ from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import KData
 from mr2.operators import LinearOperator
 
-from mrui.algorithms.base import CsmAlgorithm, ReconstructionTask
+from mrui.algorithms.base import ReconstructionContext, coil_sensitivities
 
 
-def encoding(
-    task: ReconstructionTask, kdata: KData, csm: CsmAlgorithm
-) -> LinearOperator:
-    recon = DirectReconstruction(kdata, csm=csm.resolve(task.calibration or kdata))
+def encoding(context: ReconstructionContext, kdata: KData, csm: str) -> LinearOperator:
+    recon = DirectReconstruction(
+        kdata, csm=coil_sensitivities(csm, context.calibration or kdata)
+    )
     if recon.csm_op is None:
         return recon.fourier_op
     return recon.fourier_op @ recon.csm_op

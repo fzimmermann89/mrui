@@ -1,3 +1,4 @@
+import runpy
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,6 +105,12 @@ def test_job_roundtrip(tmp_path, settings, monkeypatch, algorithm, extension):
         assert main.get_job_kspace(job.id, settings=settings).body
     result = main.download_job_result(job.id, DownloadFormat.H5, settings)
     image = IData.from_file(result.path)
+    if algorithm == "direct_reconstruction":
+        script = tmp_path / "reconstruct.py"
+        script.write_bytes(bytes(main.download_job_script(job.id, settings).body))
+        runpy.run_path(str(script), run_name="__main__")
+        replay = IData.from_file(tmp_path / "reconstruction.h5")
+        torch.testing.assert_close(replay.data, image.data)
     volume = main._load_rss_volume(job, settings)
     torch.testing.assert_close(volume, image.rss())
     assert volume.isfinite().all() and volume.max() > 0

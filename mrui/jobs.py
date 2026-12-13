@@ -3,12 +3,12 @@ from __future__ import annotations
 import logging
 from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from traceback import format_exception
 
 from huey.api import Task
 
 from mrui.algorithms import get_algorithm
-from mrui.algorithms.base import ReconstructionTask
 from mrui.job_status import WAITING, JobStatus
 from mrui.queue import huey
 from mrui.storage import locked_job, save_job
@@ -60,11 +60,6 @@ def run_reconstruction_job_task(
             save_job(current, directory)
 
     with running:
-        reconstruction = ReconstructionTask(
-            Path(input_path),
-            output,
-            progress=progress,
-        )
         messages: list[str] = []
         handler = _ListHandler(messages)
         handler.setFormatter(
@@ -78,7 +73,15 @@ def run_reconstruction_job_task(
         result = None
         failure = None
         try:
-            result = get_algorithm(job.algorithm)(reconstruction, job.params)
+            image = get_algorithm(job.algorithm)(
+                Path(input_path), job.params, encoding=job.encoding, progress=progress
+            )
+            progress("Saving result", None)
+            with TemporaryDirectory(dir=directory) as temporary:
+                path = Path(temporary) / "result.h5"
+                image.save_as_mr2(path)
+                path.replace(output)
+            result = tuple(image.shape)
         except _Canceled:
             pass
         except Exception as exc:
@@ -103,7 +106,7 @@ def run_reconstruction_job_task(
                 current.error = "".join(format_exception(failure))
             elif result is not None:
                 current.status = JobStatus.FINISHED
-                current.result_shape = list(result.result_shape)
+                current.result_shape = list(result)
             save_job(current, directory)
         if failure is not None and not current.cancel_requested:
             raise failure

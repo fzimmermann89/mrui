@@ -151,6 +151,8 @@ and the phase of that same sample.
 Choose **Export → Python script** on a finished job. Download the original input
 and any noise or Pulseq files into the same folder as `reconstruct.py`. The
 script lists the package versions and exposes the job settings in a dataclass.
+The script records the trajectory source chosen for the input and whether the
+header identifies embedded calibration. It does not repeat automatic detection.
 Run `python reconstruct.py` to write `reconstruction.h5` without an MRui server
 or installation.
 
@@ -167,7 +169,7 @@ from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import IData, KData
 from pydantic import Field
 
-from mrui.algorithms.base import AlgorithmParamsBase, ReconstructionAlgorithm, ReconstructionTask
+from mrui.algorithms.base import AlgorithmParamsBase, ReconstructionAlgorithm, ReconstructionContext, coil_sensitivities
 
 
 class CompressedParams(AlgorithmParamsBase, frozen=True):
@@ -180,9 +182,12 @@ class CompressedAlgorithm(ReconstructionAlgorithm[CompressedParams]):
     description = "Compress receiver coils before direct reconstruction"
     params_model = CompressedParams
 
-    def run(self, task: ReconstructionTask, kdata: KData, params: CompressedParams) -> IData:
+    def run(
+        self, kdata: KData, params: CompressedParams,
+        context: ReconstructionContext = ReconstructionContext(),
+    ) -> IData:
         compressed = kdata.compress_coils(params.coils)
-        reconstruction = DirectReconstruction(compressed, csm=params.csm_algorithm.resolve(compressed))
+        reconstruction = DirectReconstruction(compressed, csm=coil_sensitivities(params.csm_algorithm, compressed))
         return reconstruction(compressed)
 ```
 
@@ -194,9 +199,15 @@ from mrui.algorithms.compressed import CompressedAlgorithm
 ALGORITHMS = (*ALGORITHMS, CompressedAlgorithm())  # before building the lookup table
 ```
 
-Call `algorithm.run(task, kdata, params)` to work with in-memory data. Calling
-`algorithm(task, params)` also loads the input and saves the result. Keep the
-algorithm ID stable because saved jobs use it. Give every parameter a default.
+Call `algorithm.run(kdata, params)` with prepared k-space in a notebook.
+For file input, `algorithm(path, params)` also loads the measurement and applies
+the selected preprocessing. Both return `IData`. The worker saves the result.
+Keep the algorithm ID stable because saved jobs use it. Give every parameter a default.
+
+For standalone export, keep numerical helper methods on the solver or use
+module-level functions. Import shared functions directly from a numerical
+module under `mrui.algorithms`. The exporter includes one level of shared
+modules. Keep those modules independent of the web app and worker.
 
 ### Settings UI
 

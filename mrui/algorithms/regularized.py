@@ -21,7 +21,7 @@ from pydantic import Field
 from mrui.algorithms.base import (
     AlgorithmParamsBase,
     ReconstructionAlgorithm,
-    ReconstructionTask,
+    ReconstructionContext,
 )
 from mrui.algorithms.iterative import encoding, image_scale
 
@@ -46,8 +46,10 @@ class TgvParams(RegularizedParams, frozen=True):
     )
 
 
-def initial_image(task: ReconstructionTask, kdata: KData, params: RegularizedParams):
-    op = encoding(task, kdata, params.csm_algorithm)
+def initial_image(
+    context: ReconstructionContext, kdata: KData, params: RegularizedParams
+):
+    op = encoding(context, kdata, params.csm_algorithm)
     (rhs,) = op.H(kdata.data)
     (image,) = cg(op.gram, rhs, max_iterations=5, tolerance=0)
     dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
@@ -60,9 +62,12 @@ class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
     params_model = WaveletParams
 
     def run(
-        self, task: ReconstructionTask, kdata: KData, params: WaveletParams
+        self,
+        kdata: KData,
+        params: WaveletParams,
+        context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
-        op, image, weight, dims = initial_image(task, kdata, params)
+        op, image, weight, dims = initial_image(context, kdata, params)
         shape = image.shape[-len(dims) :]
         padded = tuple(n + n % 2 for n in shape)
         wavelet = WaveletOp(padded, dims, wavelet_name="db2") @ ZeroPadOp(
@@ -76,7 +81,7 @@ class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
             operator=op % wavelet,
             initial_values=(image,),
             max_iterations=params.iterations,
-            callback=lambda status: task.progress(
+            callback=lambda status: context.progress(
                 "PDHG", status["iteration_number"] + 1
             ),
         )
@@ -88,8 +93,13 @@ class TvAlgorithm(ReconstructionAlgorithm[TvParams]):
     description = "Total variation reduces noise while preserving sharp edges."
     params_model = TvParams
 
-    def run(self, task: ReconstructionTask, kdata: KData, params: TvParams) -> IData:
-        op, image, weight, dims = initial_image(task, kdata, params)
+    def run(
+        self,
+        kdata: KData,
+        params: TvParams,
+        context: ReconstructionContext = ReconstructionContext(),
+    ) -> IData:
+        op, image, weight, dims = initial_image(context, kdata, params)
         (result,) = pdhg(
             f=ProximableFunctionalSeparableSum(
                 L2NormSquared(target=kdata.data), L21Norm(group_dim=0, weight=weight)
@@ -98,7 +108,7 @@ class TvAlgorithm(ReconstructionAlgorithm[TvParams]):
             operator=op % FiniteDifferenceOp(dims),
             initial_values=(image,),
             max_iterations=params.iterations,
-            callback=lambda status: task.progress(
+            callback=lambda status: context.progress(
                 "PDHG", status["iteration_number"] + 1
             ),
         )
@@ -110,8 +120,13 @@ class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
     description = "Second-order total generalized variation preserves edges and smooth intensity changes."
     params_model = TgvParams
 
-    def run(self, task: ReconstructionTask, kdata: KData, params: TgvParams) -> IData:
-        op, image, weight, dims = initial_image(task, kdata, params)
+    def run(
+        self,
+        kdata: KData,
+        params: TgvParams,
+        context: ReconstructionContext = ReconstructionContext(),
+    ) -> IData:
+        op, image, weight, dims = initial_image(context, kdata, params)
         gradient = FiniteDifferenceOp(dims)
         # Jointly optimize the image and a vector field v with penalties on ∇x − v and Ev.
         operator = LinearOperatorMatrix(
@@ -136,7 +151,7 @@ class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
             operator=operator,
             initial_values=(image, torch.zeros_like(gradient(image)[0])),
             max_iterations=params.iterations,
-            callback=lambda status: task.progress(
+            callback=lambda status: context.progress(
                 "PDHG", status["iteration_number"] + 1
             ),
         )

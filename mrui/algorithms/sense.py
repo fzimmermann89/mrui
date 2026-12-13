@@ -7,7 +7,9 @@ from pydantic import Field
 from mrui.algorithms.base import (
     DensityCompensationParams,
     ReconstructionAlgorithm,
-    ReconstructionTask,
+    ReconstructionContext,
+    coil_sensitivities,
+    density_weights,
 )
 
 
@@ -29,11 +31,16 @@ class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
     description = "Uses Tikhonov regularization to control noise amplification."
     params_model = SenseParams
 
-    def run(self, task: ReconstructionTask, kdata: KData, params: SenseParams) -> IData:
+    def run(
+        self,
+        kdata: KData,
+        params: SenseParams,
+        context: ReconstructionContext = ReconstructionContext(),
+    ) -> IData:
         reconstruction = RegularizedIterativeSENSEReconstruction(
             kdata,
-            dcf=params.density_weights(kdata),
-            csm=params.csm_algorithm.resolve(task.calibration or kdata),
+            dcf=density_weights(kdata, params),
+            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
             n_iterations=params.iterations,
             regularization_weight=kdata.data.real.new_tensor(params.regularization),
         )
