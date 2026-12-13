@@ -68,7 +68,7 @@ def denoise(model: SNRAware, image: torch.Tensor, sigma: torch.Tensor) -> torch.
 
 
 class SnrAwareAlgorithm(ReconstructionAlgorithm[SnrAwareParams]):
-    name = "Plug-and-play · SNRAware-small"
+    name = "Plug-and-play (SNRAware-small)"
     description = "Alternates data consistency with pretrained denoising of each complex image plane."
     params_model = SnrAwareParams
 

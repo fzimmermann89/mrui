@@ -2,14 +2,16 @@ import { type ReactNode, useState, useRef, useEffect, useEffectEvent } from "rea
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Columns2, CircleHelp, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
 import { type Display, fetchWindowStats } from "@/api/client";
-import type { Orientation } from "@/types";
+import type { Point } from "./transform";
+import type { Job, Orientation } from "@/types";
 import type { ColormapName } from "./colormaps";
 import { SliceCanvas } from "./SliceCanvas";
 import { ViewerHelp } from "./ViewerHelp";
 import { IndexControl, WindowControls, type Preset } from "./ViewerControls";
 
 interface VolumeViewerProps {
-  jobId: string;
+  job: Job;
+  comparison?: Job;
   resultShape: number[];
   renderHeader: (controls: ReactNode) => ReactNode;
 }
@@ -18,19 +20,29 @@ const planes: Orientation[] = ["yx", "zx", "zy"];
 const button =
   "inline-flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30 aria-pressed:bg-brand aria-pressed:text-white";
 
-export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerProps) {
+function useWindowStats(jobId: string | undefined, batch: number[], display: Display) {
+  return useQuery({
+    queryKey: ["window", jobId, display, batch],
+    queryFn: ({ signal }) => fetchWindowStats(jobId!, batch, display, signal),
+    enabled: !!jobId,
+    staleTime: Infinity,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function VolumeViewer({ job, comparison, resultShape, renderHeader }: VolumeViewerProps) {
   const size = resultShape.slice(-3);
   const batchDims = resultShape.slice(0, -4);
   const [batch, setBatch] = useState(() => batchDims.map(() => 0));
   const [position, setPosition] = useState(() => size.map((n) => Math.floor(n / 2)));
   const [view, setView] = useState<Orientation | "linked">(planes[size.indexOf(1)] ?? "yx");
   const [colormap, setColormap] = useState<ColormapName>("gray");
-  const [manual, setManual] = useState<[number, number] | null>(null);
+  const [windows, setWindows] = useState<Record<string, Preset | Point>>({});
+  const [offsets, setOffsets] = useState<Partial<Record<Orientation, Point>>>({});
   const [statsBatch, setStatsBatch] = useState(batch);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, updateZoom] = useState(1);
   const [expanded, setExpanded] = useState(false);
   const [display, setDisplay] = useState<Display>({ component: "magnitude" });
-  const [preset, setPreset] = useState<Preset>("auto");
   const [invert, setInvert] = useState(false);
   const [smooth, setSmooth] = useState(false);
   const [overlays, setOverlays] = useState(true);
@@ -39,29 +51,21 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
   const [space, setSpace] = useState(false);
   const activeAxis = useRef(0);
   const coils = resultShape.at(-4) ?? 1;
-  const stats = useQuery({
-    queryKey: ["window", jobId, display, statsBatch],
-    queryFn: ({ signal }) => fetchWindowStats(jobId, statsBatch, display, signal),
-    staleTime: Infinity,
-    placeholderData: keepPreviousData,
-  });
+  const stats = useWindowStats(job.id, statsBatch, display);
+  const other = useWindowStats(comparison?.id, statsBatch, display);
   const labels = stats.data?.batch_labels ?? [];
   const spacing = stats.data?.spacing ?? [1, 1, 1];
-  const low = stats.data?.p01 ?? 0;
-  const high = stats.data?.p99 ?? 1;
-  const autoRange: [number, number] = display.component === "phase" ? [-Math.PI, Math.PI] : [low, high];
-  const ranges: Record<Preset, [number, number]> = {
-    auto: autoRange,
-    full: stats.data?.extent ?? autoRange,
-    robust: stats.data?.robust ?? autoRange,
-    zero: [0, stats.data?.robust[1] || high],
-  };
-  const windowRange = manual ?? ranges[preset];
+
   const linked = view === "linked";
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
   const scrollBatch = !is3D && stackAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
   const activePlanes = linked ? planes : [view];
+
+  function setZoom(next: number) {
+    if (next === 1) setOffsets({});
+    updateZoom(next);
+  }
 
   function changeBatch(axis: number, index: number) {
     const next = batch.map((value, i) => (i === axis ? index : value));
@@ -69,15 +73,15 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
     if (axis !== stackAxis) setStatsBatch(next.map((v, i) => (i === stackAxis ? 0 : v)));
   }
 
-  function selectPreset(next: Preset = "auto") {
-    setManual(null);
-    setPreset(next);
+  function resetWindows() {
+    setWindows({});
     if (stats.isError) void stats.refetch();
+    if (comparison && other.isError) void other.refetch();
   }
 
   function changeDisplay(next: Display) {
     setDisplay(next);
-    selectPreset();
+    resetWindows();
   }
 
   function step(axis: number, delta: number) {
@@ -116,7 +120,7 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
         setExpanded(false);
         break;
       case "a":
-        selectPreset();
+        resetWindows();
         break;
       case "i":
         setInvert(!invert);
@@ -136,7 +140,7 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
       case "r":
         setZoom(1);
         setSmooth(false);
-        selectPreset();
+        resetWindows();
         setInvert(false);
         setColormap("gray");
         setOverlays(true);
@@ -179,6 +183,122 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
       window.removeEventListener("blur", blur);
     };
   }, []);
+
+  function renderPane(current: Job, windowStats: typeof other) {
+    let message;
+    if (current.id !== job.id) {
+      if (other.isError || stats.isError) message = "Geometry unavailable";
+      else if (!stats.data || stats.isPlaceholderData || !other.data || other.isPlaceholderData)
+        message = "Checking geometry…";
+      else if (
+        other.data.batch_labels.join() !== labels.join() ||
+        spacing.some((value, i) => !(value > 0) || Math.abs(value - other.data.spacing[i]) > 1e-5 * value)
+      )
+        message = "Voxel spacing or batch axes differ";
+    }
+
+    const low = windowStats.data?.p01 ?? 0;
+    const high = windowStats.data?.p99 ?? 1;
+    const autoRange: [number, number] = display.component === "phase" ? [-Math.PI, Math.PI] : [low, high];
+    const ranges: Record<Preset, [number, number]> = {
+      auto: autoRange,
+      full: windowStats.data?.extent ?? autoRange,
+      robust: windowStats.data?.robust ?? autoRange,
+      zero: [0, windowStats.data?.robust[1] || high],
+    };
+    const setting = windows[current.id] ?? "auto";
+    const windowRange = typeof setting === "string" ? ranges[setting] : setting;
+    function changeWindow(next: Preset | Point) {
+      setWindows({ ...windows, [current.id]: next });
+      if (windowStats.isError && typeof next === "string") void windowStats.refetch();
+    }
+
+    return (
+      <div key={current.id} className="flex flex-1 min-w-0 flex-col bg-black">
+        {comparison && (
+          <div className="truncate px-3 py-1 text-xs text-slate-300" title={new Date(current.created_at).toLocaleString()}>
+            {current.name} <span className="ml-2 text-slate-400">{current.algorithm}</span>
+          </div>
+        )}
+        {message ? (
+          <p role="status" className="m-auto p-3 text-xs text-amber-300">
+            {message}
+          </p>
+        ) : (
+          <div className="relative flex flex-1 min-w-0 min-h-0 bg-black text-slate-200 [color-scheme:dark] @container">
+            <div
+              className={`grid flex-1 min-w-0 min-h-0 gap-px bg-white/10 ${linked ? "grid-cols-2 grid-rows-2 md:grid-cols-[1.65fr_1fr]" : "grid-cols-1 grid-rows-1"}`}
+            >
+              {activePlanes.map((plane) => {
+                const axis = planes.indexOf(plane);
+                const stack = !is3D && scrollBatch >= 0;
+                return (
+                  <SliceCanvas
+                    key={plane}
+                    display={display}
+                    onActivate={() => {
+                      activeAxis.current = axis;
+                    }}
+                    onZoom={setZoom}
+                    onWindow={changeWindow}
+                    smooth={smooth}
+                    invert={invert}
+                    overlays={overlays}
+                    crosshair={crosshair}
+                    space={space}
+                    jobId={current.id}
+                    comparing={!!comparison}
+                    offset={offsets[plane] ?? [0, 0]}
+                    onPan={(offset) => setOffsets({ ...offsets, [plane]: offset })}
+                    orientation={plane}
+                    batch={batch}
+                    position={position}
+                    spacing={spacing}
+                    dimensions={!linked || axis === 0 ? size : undefined}
+                    showSpacing={!!windowStats.data}
+                    linked={linked}
+                    onPosition={setPosition}
+                    zoom={zoom}
+                    colormap={colormap}
+                    windowRange={windowRange}
+                    axis={axis}
+                    navigation={{
+                      label: stack ? (labels[scrollBatch] ?? `Dim ${scrollBatch + 1}`) : "ZYX"[axis],
+                      index: stack ? batch[scrollBatch] : position[axis],
+                      count: stack ? batchDims[scrollBatch] : size[axis],
+                      onChange: (i) =>
+                        stack
+                          ? changeBatch(scrollBatch, i)
+                          : setPosition(position.map((v, j) => (j === axis ? i : v))),
+                    }}
+                  />
+                );
+              })}
+            </div>
+            <WindowControls
+              range={windowRange}
+              colormap={colormap}
+              onColormap={setColormap}
+              onChange={changeWindow}
+              stats={windowStats.data}
+              invert={invert}
+              onInvert={() => setInvert(!invert)}
+              smooth={smooth}
+              onSmooth={() => setSmooth(!smooth)}
+              magnitude={display.component === "magnitude"}
+              preset={typeof setting === "string" ? setting : "manual"}
+              onPreset={changeWindow}
+            />
+            {windowStats.isError && (
+              <span role="alert" className="absolute top-2 left-3 text-xs text-amber-300">
+                Auto window unavailable
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <section
@@ -298,72 +418,9 @@ export function VolumeViewer({ jobId, resultShape, renderHeader }: VolumeViewerP
           </div>
         </div>,
       )}
-      <div className="relative flex flex-1 min-h-0 bg-black text-slate-200 [color-scheme:dark] @container">
-        <div
-          className={`grid flex-1 min-w-0 min-h-0 gap-px bg-white/10 ${linked ? "grid-cols-2 grid-rows-2 md:grid-cols-[1.65fr_1fr]" : "grid-cols-1 grid-rows-1"}`}
-        >
-          {activePlanes.map((plane) => {
-            const axis = planes.indexOf(plane);
-            const stack = !is3D && scrollBatch >= 0;
-            return (
-              <SliceCanvas
-                key={plane}
-                display={display}
-                onActivate={() => {
-                  activeAxis.current = axis;
-                }}
-                onZoom={setZoom}
-                onWindow={setManual}
-                smooth={smooth}
-                invert={invert}
-                overlays={overlays}
-                crosshair={crosshair}
-                space={space}
-                jobId={jobId}
-                orientation={plane}
-                batch={batch}
-                position={position}
-                spacing={spacing}
-                dimensions={!linked || axis === 0 ? size : undefined}
-                showSpacing={!!stats.data}
-                linked={linked}
-                onPosition={setPosition}
-                zoom={zoom}
-                colormap={colormap}
-                windowRange={windowRange}
-                axis={axis}
-                navigation={{
-                  label: stack ? (labels[scrollBatch] ?? `Dim ${scrollBatch + 1}`) : "ZYX"[axis],
-                  index: stack ? batch[scrollBatch] : position[axis],
-                  count: stack ? batchDims[scrollBatch] : size[axis],
-                  onChange: (i) =>
-                    stack
-                      ? changeBatch(scrollBatch, i)
-                      : setPosition(position.map((v, j) => (j === axis ? i : v))),
-                }}
-              />
-            );
-          })}
-        </div>
-        <WindowControls
-          range={windowRange}
-          colormap={colormap}
-          onColormap={setColormap}
-          onChange={setManual}
-          stats={stats.data}
-          invert={invert}
-          onInvert={() => setInvert(!invert)}
-          smooth={smooth}
-          onSmooth={() => setSmooth(!smooth)}
-          magnitude={display.component === "magnitude"}
-          preset={manual ? "manual" : preset}
-          onPreset={selectPreset}
-        />
-        {stats.isError && (
-          <span role="alert" className="absolute top-2 left-3 text-xs text-amber-300">
-            Auto window unavailable
-          </span>
-        )}
+      <div className="flex flex-1 min-h-0 gap-px bg-white/20">
+        {renderPane(job, stats)}
+        {comparison && renderPane(comparison, other)}
       </div>
       {help && <ViewerHelp onClose={() => setHelp(false)} />}
     </section>
