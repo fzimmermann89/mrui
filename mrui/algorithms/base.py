@@ -64,8 +64,7 @@ class TrajectoryCalculator(str, Enum):
                     raise ValueError(
                         "pulseq_filename must be provided for pypulseq trajectory"
                     )
-                pulseq_path = task.input_path.with_name(pulseq_filename)
-                return KTrajectoryPulseq(pulseq_path)
+                return KTrajectoryPulseq(task.input_path.with_name(pulseq_filename))
 
 
 class CsmAlgorithm(str, Enum):
@@ -141,7 +140,6 @@ class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
 class ReconstructionTask:
     """Inputs required to run a reconstruction algorithm."""
 
-    job_id: str
     input_path: Path
     output_path: Path
     calibration: KData | None = None
@@ -196,6 +194,11 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     ) -> ReconstructionResult:
         if not isinstance(params, self.params_model):
             raise TypeError(f"{self.id} expects {self.params_model.__name__}")
+        return self.reconstruct(task, params)
+
+    def reconstruct(
+        self, task: ReconstructionTask, params: ParamsT
+    ) -> ReconstructionResult:
         task.progress("Loading data", None)
         trajectory = params.trajectory_calculator.resolve(
             task=task, pulseq_filename=params.pulseq_filename

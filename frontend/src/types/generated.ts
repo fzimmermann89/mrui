@@ -225,9 +225,29 @@ export interface paths {
         };
         /**
          * Download Job Input
-         * @description Download the original uploaded input file for a job.
+         * @description Download one of the files uploaded with this job.
          */
         get: operations["download_job_input"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Job Script
+         * @description Download a standalone MRtwo reconstruction script.
+         */
+        get: operations["download_job_script"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1173,6 +1193,37 @@ export interface operations {
         };
     };
     download_job_input: {
+        parameters: {
+            query?: {
+                kind?: "data" | "noise" | "pulseq";
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_job_script: {
         parameters: {
             query?: never;
             header?: never;

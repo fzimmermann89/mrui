@@ -188,9 +188,12 @@ export function getDownloadUrl(jobId: string, format: DownloadFormat): string {
   return `${API_BASE}/jobs/${jobId}/download?format=${format}`;
 }
 
-// Download original input file
-export function getInputDownloadUrl(jobId: string): string {
-  return `${API_BASE}/jobs/${jobId}/input`;
+export function getScriptDownloadUrl(jobId: string): string {
+  return `${API_BASE}/jobs/${jobId}/script`;
+}
+
+export function getInputDownloadUrl(jobId: string, kind: "data" | "noise" | "pulseq" = "data"): string {
+  return `${API_BASE}/jobs/${jobId}/input?kind=${kind}`;
 }
 
 // React Query hooks

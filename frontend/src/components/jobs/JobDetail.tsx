@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from "react";
 import { isActive, jobStatus } from "./jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
-import { getDownloadUrl, getInputDownloadUrl } from "@/api/client";
 import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
+import { getDownloadUrl, getInputDownloadUrl, getScriptDownloadUrl } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -242,6 +242,24 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
                   DICOM (zip)
                 </a>
               </DropdownMenuItem>
+              <DropdownMenuItem asChild className="text-xs">
+                <a href={getScriptDownloadUrl(jobId)} download>Python script</a>
+              </DropdownMenuItem>
+              {job.input_available && (
+                <DropdownMenuItem asChild className="text-xs">
+                  <a href={getInputDownloadUrl(jobId)} download>Input file</a>
+                </DropdownMenuItem>
+              )}
+              {job.params.noise_filename && (
+                <DropdownMenuItem asChild className="text-xs">
+                  <a href={getInputDownloadUrl(jobId, "noise")} download>Noise file</a>
+                </DropdownMenuItem>
+              )}
+              {job.params.pulseq_filename && (
+                <DropdownMenuItem asChild className="text-xs">
+                  <a href={getInputDownloadUrl(jobId, "pulseq")} download>Pulseq file</a>
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
