@@ -842,6 +842,56 @@ def get_job_kspace(
 
 
 @api_router.get(
+    "/jobs/{job_id}/trajectory",
+    response_class=Response,
+    operation_id="get_job_trajectory",
+)
+def get_job_trajectory(
+    job_id: str,
+    partition: int = 0,
+    batch: str | None = None,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Return interleaved kx, ky float32 samples grouped by readout."""
+    with _kspace_lock:
+        raw = _load_kdata(_load_job(job_id, settings), settings)
+        *batches, _, partitions, rows, columns = raw.data.shape
+        indices = _resolve_batch_indices(batch, tuple(batches))
+        if not 0 <= partition < partitions:
+            raise HTTPException(400, "Partition out of range")
+
+        kx, ky, kz = (
+            axis.expand(raw.data.shape)[*indices, 0, partition].numpy()
+            for axis in (raw.traj.kx, raw.traj.ky, raw.traj.kz)
+        )
+        projection = bool(kz.min() != kz.max())
+        # Keep every readout where possible. A fixed row stride can alias
+        # interleaved spokes, so sample without replacement on very large planes.
+        limit = 262144
+        count = min(rows, limit // min(columns, 8))
+        samples = min(columns, limit // count)
+        readouts = (
+            np.sort(np.random.default_rng(0).choice(rows, count, replace=False))
+            if count < rows
+            else np.arange(rows)
+        )
+        positions = np.linspace(0, columns - 1, samples, dtype=int)
+        selection = np.ix_(readouts, positions)
+        points = np.stack((kx[selection], ky[selection]), axis=-1)
+        metadata = {
+            "display": [count, samples],
+            "projection": projection,
+            "readouts": rows,
+            "subsampled": samples < columns or count < rows,
+        }
+        return Response(
+            points.astype("<f4", copy=False).tobytes(),
+            media_type="application/octet-stream",
+            headers={"X-Trajectory": json.dumps(metadata)},
+        )
+
+
+@api_router.get(
     "/jobs/{job_id}/input",
     response_class=FileResponse,
     operation_id="download_job_input",

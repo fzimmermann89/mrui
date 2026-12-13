@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { IndexControl, ViewerToolbar, WindowControls, type Preset } from "./ViewerControls";
 import { useImageGestures } from "./useImageGestures";
+import { TrajectoryView } from "./TrajectoryView";
 import type { Point } from "./transform";
 import { usePlaneCanvas } from "./usePlaneCanvas";
 import type { ColormapName } from "./colormaps";
@@ -94,6 +95,7 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
       {plane && (
         <PlaneView
           renderHeader={renderHeader}
+          jobId={jobId}
           plane={plane}
           indices={selection.length ? selection : plane.indices}
           onChange={setSelection}
@@ -101,7 +103,11 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
         />
       )}
       {busy ? (
-        <Loader2 className="absolute right-3 bottom-3 animate-spin" size={16} aria-label="Loading K-space" />
+        <Loader2
+          className="absolute right-3 bottom-3 text-white animate-spin"
+          size={16}
+          aria-label="Loading K-space"
+        />
       ) : (
         query.error && (
           <div role="alert" className="absolute inset-0 m-auto w-fit h-fit bg-black/80 p-2 text-white">
@@ -118,11 +124,13 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
 
 function PlaneView({
   renderHeader,
+  jobId,
   plane,
   indices,
   onChange,
   dimmed,
 }: {
+  jobId: string;
   renderHeader: RenderHeader;
   plane: Plane;
   indices: number[];
@@ -130,6 +138,8 @@ function PlaneView({
   dimmed: boolean;
 }) {
   const [phase, setPhase] = useState(false);
+  const [plot, setPlot] = useState(false);
+  const trajectory = plot && !plane.cartesian;
   const [expanded, setExpanded] = useState(false);
   const [colormap, setColormap] = useState<ColormapName>("gray");
   const [invert, setInvert] = useState(false);
@@ -178,6 +188,7 @@ function PlaneView({
       if (event.key === "i") setInvert(!invert);
       if (event.key === "a") changeRange("auto");
     }
+    if (trajectory) return;
 
     if (event.key === " " && !editing && !target.matches("button:focus-visible")) {
       event.preventDefault();
@@ -236,8 +247,14 @@ function PlaneView({
 
   function sampleLabel([x, y]: Point) {
     const index = y * width + x;
-    const row = plane.origin[0] + y * plane.stride[0] + 1;
-    const column = plane.origin[1] + x * plane.stride[1] + 1;
+    function coordinate(axis: 0 | 1, position: number, size: number) {
+      const first = plane.origin[axis] + position * plane.stride[axis];
+      const last = Math.min(first + plane.stride[axis], size) - 1;
+      const offset = plane.cartesian ? -Math.floor(size / 2) : 1;
+      return first === last ? first + offset : `${first + offset}…${last + offset}`;
+    }
+    const row = coordinate(0, y, rows);
+    const column = coordinate(1, x, columns);
     const sample = stats.image[index];
     const value = !Number.isFinite(sample)
       ? "Missing"
@@ -256,6 +273,7 @@ function PlaneView({
           setZoom={changeZoom}
           expanded={expanded}
           onExpand={() => setExpanded(!expanded)}
+          hideZoom={trajectory}
         >
           <select
             aria-label="K-space component"
@@ -272,7 +290,8 @@ function PlaneView({
           </select>
           {controls.map(
             (control, i) =>
-              control.count > 1 && (
+              control.count > 1 &&
+              !(trajectory && i === coil) && (
                 <div
                   key={i}
                   data-axis={i}
@@ -284,9 +303,30 @@ function PlaneView({
                 </div>
               ),
           )}
+          {!plane.cartesian && (
+            <button
+              className="rounded px-2 h-7 aria-pressed:bg-brand aria-pressed:text-white"
+              aria-pressed={trajectory}
+              onClick={() => setPlot(!plot)}
+            >
+              Trajectory
+            </button>
+          )}
         </ViewerToolbar>,
       )}
-      <div className="relative flex flex-1 min-w-0 min-h-0 text-slate-200 [color-scheme:dark] @container">
+      {trajectory && (
+        <div className="flex-1 min-h-0 text-slate-300" style={{ opacity: dimmed ? 0.3 : 1 }}>
+          <TrajectoryView
+            jobId={jobId}
+            batch={plane.indices.slice(0, -2)}
+            partition={plane.indices[coil + 1]}
+          />
+        </div>
+      )}
+      <div
+        className="relative flex flex-1 min-w-0 min-h-0 text-slate-200 [color-scheme:dark] @container"
+        hidden={trajectory}
+      >
         <div
           ref={viewport}
           className="relative flex-1 min-w-0 min-h-0 grid place-items-center overflow-hidden [container-type:size]"
