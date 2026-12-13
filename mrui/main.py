@@ -4,7 +4,7 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import h5py
 import numpy as np
@@ -18,7 +18,7 @@ from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
 
 from mrui.algorithms import ALGORITHMS, params_adapter
-from mrui.algorithms.base import DownloadFormat, TrajectoryCalculator
+from mrui.algorithms.base import DensityCompensationParams, DownloadFormat
 from mrui.deps import get_huey, get_settings
 from mrui.job_status import JobStatus
 from mrui.jobs import run_reconstruction_job_task
@@ -159,7 +159,7 @@ def list_algorithms() -> AlgorithmsResponse:
         schema = model.model_json_schema()
         fields = []
         for key, prop in schema["properties"].items():
-            if key in {"algorithm", "pulseq_filename"}:
+            if key in {"algorithm", "pulseq_filename", "noise_filename"}:
                 continue
             if "$ref" in prop:
                 prop = schema["$defs"][prop["$ref"].split("/")[-1]] | prop
@@ -168,7 +168,15 @@ def list_algorithms() -> AlgorithmsResponse:
                 continue
             if "enum" in prop and prop["type"] != "string":
                 continue
-            fields.append(ParameterField.model_validate({"key": key, **prop}))
+            fields.append(
+                ParameterField.model_validate(
+                    {
+                        "key": key,
+                        "shared": key in DensityCompensationParams.model_fields,
+                        **prop,
+                    }
+                )
+            )
         algorithms.append(
             AlgorithmInfo(
                 id=defaults.algorithm,
@@ -185,6 +193,7 @@ def list_algorithms() -> AlgorithmsResponse:
 def create_job(
     file: UploadFile = File(...),
     pulseq_file: UploadFile | None = File(None),
+    noise_file: Annotated[UploadFile | None, File()] = None,
     name: str | None = Form(None),
     algorithm: str = Form("direct_reconstruction"),
     params: str | None = Form(None),
@@ -213,15 +222,22 @@ def create_job(
         parsed_params = parsed
 
     parsed_params.setdefault("algorithm", algorithm)
-    pulseq_filename: str | None = None
-    if pulseq_file is not None:
-        pulseq_filename = Path(pulseq_file.filename or "trajectory.seq").name
-        parsed_params["pulseq_filename"] = pulseq_filename
-
-        if pulseq_filename == input_filename:
-            raise HTTPException(
-                status_code=400, detail="Input and Pulseq filenames must differ"
-            )
+    uploads = {input_filename: file}
+    for key, upload, fallback in (
+        ("pulseq_filename", pulseq_file, "trajectory.seq"),
+        ("noise_filename", noise_file, "noise.h5"),
+    ):
+        # Auxiliary filenames come only from this request's multipart uploads.
+        if parsed_params.pop(key, None) and upload is None:
+            raise HTTPException(status_code=422, detail=f"{key} requires an upload")
+        if upload is not None:
+            filename = Path(upload.filename or fallback).name
+            if filename in uploads:
+                raise HTTPException(
+                    status_code=400, detail="Upload filenames must differ"
+                )
+            parsed_params[key] = filename
+            uploads[filename] = upload
 
     try:
         params_model = params_adapter.validate_python(parsed_params)
@@ -229,22 +245,10 @@ def create_job(
         raise HTTPException(status_code=422, detail=exc.errors()[0]["msg"]) from exc
     if params_model.algorithm != algorithm:
         raise HTTPException(status_code=400, detail="algorithm mismatch")
-    if (
-        params_model.trajectory_calculator == TrajectoryCalculator.PYPULSEQ
-        and pulseq_file is None
-    ):
-        raise HTTPException(
-            status_code=400, detail="pulseq_file is required for pypulseq trajectory"
-        )
 
-    with file.file, input_path.open("wb") as target:
-        shutil.copyfileobj(file.file, target)
-    if pulseq_file is not None and pulseq_filename is not None:
-        with (
-            pulseq_file.file,
-            (inputs_dir / f"{job_id}_{pulseq_filename}").open("wb") as target,
-        ):
-            shutil.copyfileobj(pulseq_file.file, target)
+    for filename, upload in uploads.items():
+        with upload.file, (inputs_dir / f"{job_id}_{filename}").open("wb") as target:
+            shutil.copyfileobj(upload.file, target)
 
     task = run_reconstruction_job_task.s(
         job_id=job_id,

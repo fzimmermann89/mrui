@@ -5,13 +5,13 @@ from mr2.data import IData, KData
 from pydantic import Field
 
 from mrui.algorithms.base import (
-    AlgorithmParamsBase,
+    DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionTask,
 )
 
 
-class SenseParams(AlgorithmParamsBase, frozen=True):
+class SenseParams(DensityCompensationParams, frozen=True):
     algorithm: Literal["sense"] = "sense"
     regularization: float = Field(
         default=0.01,
@@ -32,8 +32,9 @@ class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
     def run(self, task: ReconstructionTask, kdata: KData, params: SenseParams) -> IData:
         reconstruction = RegularizedIterativeSENSEReconstruction(
             kdata,
+            dcf=params.density_weights(kdata),
             csm=params.csm_algorithm.resolve(task.calibration or kdata),
             n_iterations=params.iterations,
-            regularization_weight=params.regularization,
+            regularization_weight=kdata.data.real.new_tensor(params.regularization),
         )
-        return reconstruction(kdata)
+        return reconstruction.to(kdata.data.device)(kdata)

@@ -249,6 +249,8 @@ export interface components {
             file: string;
             /** Pulseq File */
             pulseq_file?: string | null;
+            /** Noise File */
+            noise_file?: string | null;
             /** Name */
             name?: string | null;
             /**
@@ -279,6 +281,26 @@ export interface components {
              */
             algorithm: "direct_reconstruction";
             /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
              * Trajectory
              * @default auto
              */
@@ -290,6 +312,17 @@ export interface components {
              * @default walsh
              */
             csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Density compensation
+             * @default voronoi
+             * @enum {string}
+             */
+            dcf: "voronoi" | "pipe";
+            /**
+             * Pipe–Menon iterations
+             * @default 10
+             */
+            dcf_iterations: number;
         };
         /**
          * DownloadFormat
@@ -304,6 +337,26 @@ export interface components {
              * @enum {string}
              */
             algorithm: "grappa";
+            /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
             /**
              * Trajectory
              * @default auto
@@ -402,6 +455,8 @@ export interface components {
         ParameterField: {
             /** Key */
             key: string;
+            /** Shared */
+            shared: boolean;
             /** Title */
             title: string;
             /**
@@ -426,6 +481,26 @@ export interface components {
              */
             algorithm: "sense";
             /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
              * Trajectory
              * @default auto
              */
@@ -437,6 +512,17 @@ export interface components {
              * @default walsh
              */
             csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Density compensation
+             * @default voronoi
+             * @enum {string}
+             */
+            dcf: "voronoi" | "pipe";
+            /**
+             * Pipe–Menon iterations
+             * @default 10
+             */
+            dcf_iterations: number;
             /**
              * Regularization
              * @description Tikhonov regularization weight
@@ -457,6 +543,26 @@ export interface components {
              * @enum {string}
              */
             algorithm: "snraware";
+            /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
             /**
              * Trajectory
              * @default auto
@@ -488,6 +594,26 @@ export interface components {
              * @enum {string}
              */
             algorithm: "tgv";
+            /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
             /**
              * Trajectory
              * @default auto
@@ -528,6 +654,26 @@ export interface components {
              * @enum {string}
              */
             algorithm: "tv";
+            /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
             /**
              * Trajectory
              * @default auto
@@ -571,6 +717,26 @@ export interface components {
              * @enum {string}
              */
             algorithm: "wavelet";
+            /**
+             * Device
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Set to 0 to keep all coils.
+             * @default 0
+             */
+            compressed_coils: number;
             /**
              * Trajectory
              * @default auto

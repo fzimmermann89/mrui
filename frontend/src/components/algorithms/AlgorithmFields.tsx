@@ -1,4 +1,4 @@
-import { Controller, useFormContext } from "react-hook-form";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -12,11 +12,13 @@ interface Props {
 
 export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
-  const fields = algorithm.fields.filter(({ key }) => {
-    if (key === "trajectory_calculator") return !embeddedTrajectory;
-    return key === "csm_algorithm" || !CustomForm;
-  });
   const { control, register } = useFormContext();
+  const dcf = useWatch({ control, name: "params.dcf" });
+  const fields = algorithm.fields.filter(({ key, shared }) => {
+    if (key === "dcf_iterations") return dcf === "pipe";
+    if (key === "trajectory_calculator") return !embeddedTrajectory;
+    return shared || !CustomForm;
+  });
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">

@@ -3,11 +3,11 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Callable, Generic, Self, TypeVar
+from typing import Callable, Generic, Literal, Self, TypeVar
 from xml.etree import ElementTree
 
 import h5py
-from mr2.data import CsmData, IData, KData
+from mr2.data import CsmData, DcfData, IData, KData
 from mr2.data.acq_filters import is_coil_calibration_acquisition
 from mr2.data.traj_calculators import (
     KTrajectoryCalculator,
@@ -16,6 +16,8 @@ from mr2.data.traj_calculators import (
     KTrajectoryPulseq,
 )
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from mrui.algorithms.preprocessing import load_noise, preprocess
 
 
 class DownloadFormat(str, Enum):
@@ -92,6 +94,17 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
 
     algorithm: str
     model_config = ConfigDict(extra="forbid")
+    device: Literal["cpu", "cuda"] = "cpu"
+    prewhitening: Literal["off", "embedded", "upload"] = Field(
+        default="off", title="Noise prewhitening"
+    )
+    noise_filename: str | None = None
+    compressed_coils: int = Field(
+        default=0,
+        ge=0,
+        title="Compressed coils",
+        description="Set to 0 to keep all coils.",
+    )
     trajectory_calculator: TrajectoryCalculator = Field(
         default=TrajectoryCalculator.AUTO,
         title="Trajectory",
@@ -103,12 +116,28 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
     )
 
     @model_validator(mode="after")
-    def validate_pulseq_requirements(self) -> Self:
+    def validate_uploads(self) -> Self:
         if (self.trajectory_calculator == TrajectoryCalculator.PYPULSEQ) != bool(
             self.pulseq_filename
         ):
             raise ValueError("Provide a Pulseq file only for a PyPulseq trajectory")
+        if (self.prewhitening == "upload") != bool(self.noise_filename):
+            raise ValueError("Select uploaded noise and provide a noise file together")
         return self
+
+
+class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
+    dcf: Literal["voronoi", "pipe"] = Field(
+        default="voronoi", title="Density compensation"
+    )
+    dcf_iterations: int = Field(default=10, ge=1, title="Pipe–Menon iterations")
+
+    def density_weights(self, kdata: KData) -> DcfData:
+        if self.dcf == "pipe":
+            return DcfData.from_traj_pipe(
+                kdata.traj, kdata.header.encoding_matrix, self.dcf_iterations
+            )
+        return DcfData.from_traj_voronoi(kdata.traj)
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +202,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             task=task, pulseq_filename=params.pulseq_filename
         )
         kdata = KData.from_file(task.input_path, trajectory=trajectory)
+        calibration = task.calibration
         # Keep calibration-only lines out of the measured image data.
         if (
             params.csm_algorithm == CsmAlgorithm.ESPIRIT or self.needs_calibration
@@ -185,8 +215,23 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
                 trajectory=trajectory,
                 acquisition_filter_criterion=is_coil_calibration_acquisition,
             )
-            task = replace(task, calibration=calibration)
-        idata = _separate_slice_stacks(self.run(task, kdata, params))
+        noise = None
+        if params.prewhitening == "embedded":
+            noise = load_noise(task.input_path)
+        elif params.noise_filename:
+            noise = load_noise(
+                task.input_path.parent
+                / f"{task.job_id}_{Path(params.noise_filename).name}"
+            )
+        kdata, calibration = preprocess(
+            kdata,
+            calibration,
+            noise=noise,
+            compressed_coils=params.compressed_coils,
+            device=params.device,
+        )
+        task = replace(task, calibration=calibration)
+        idata = _separate_slice_stacks(self.run(task, kdata, params).cpu())
         task.output_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=task.output_path.parent) as directory:
             temporary = Path(directory) / "result.h5"
