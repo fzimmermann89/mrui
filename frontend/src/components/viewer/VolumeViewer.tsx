@@ -1,13 +1,13 @@
 import { type ReactNode, useState, useRef, useEffect, useEffectEvent } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Columns2, CircleHelp, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
+import { Columns2, CircleHelp } from "lucide-react";
 import { type Display, fetchWindowStats } from "@/api/client";
 import type { Point } from "./transform";
 import type { Job, Orientation } from "@/types";
 import type { ColormapName } from "./colormaps";
 import { SliceCanvas } from "./SliceCanvas";
 import { ViewerHelp } from "./ViewerHelp";
-import { IndexControl, WindowControls, type Preset } from "./ViewerControls";
+import { IndexControl, ViewerToolbar, WindowControls, type Preset } from "./ViewerControls";
 
 interface VolumeViewerProps {
   job: Job;
@@ -306,10 +306,25 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
       aria-label="Image viewer"
     >
       {renderHeader(
-        <div className="flex items-center flex-wrap gap-2 max-w-full text-[var(--color-foreground)]">
+        <ViewerToolbar
+          zoom={zoom}
+          setZoom={setZoom}
+          expanded={expanded}
+          onExpand={() => setExpanded(!expanded)}
+          help={
+            <button
+              className={button}
+              title="Viewer controls (?)"
+              aria-label="Viewer controls"
+              onClick={() => setHelp(true)}
+            >
+              <CircleHelp size={15} />
+            </button>
+          }
+        >
           <select
             aria-label="Image component"
-            className="bg-[var(--color-background)] text-xs py-1"
+            className="w-24 bg-[var(--color-background)] text-xs py-1"
             value={display.component}
             onChange={(event) => {
               const component = event.target.value as Display["component"];
@@ -380,43 +395,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
                 />
               ),
           )}
-          <div className="ml-auto flex items-center gap-0.5">
-            <button
-              className={button}
-              title="Zoom out"
-              disabled={zoom === 1}
-              onClick={() => setZoom(Math.max(1, zoom / 1.5))}
-            >
-              <ZoomOut size={15} />
-            </button>
-            <button className={button} title="Fit image" onClick={() => setZoom(1)}>
-              {zoom === 1 ? "Fit" : `${+zoom.toFixed(2)}×`}
-            </button>
-            <button
-              className={button}
-              title="Zoom in"
-              disabled={zoom >= 16}
-              onClick={() => setZoom(Math.min(16, zoom * 1.5))}
-            >
-              <ZoomIn size={15} />
-            </button>
-            <button
-              className={button}
-              title="Viewer controls (?)"
-              aria-label="Viewer controls"
-              onClick={() => setHelp(true)}
-            >
-              <CircleHelp size={15} />
-            </button>
-            <button
-              className={button}
-              title={expanded ? "Exit full view (Esc)" : "Expand viewer"}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
-            </button>
-          </div>
-        </div>,
+        </ViewerToolbar>,
       )}
       <div className="flex flex-1 min-h-0 gap-px bg-white/20">
         {renderPane(job, stats)}

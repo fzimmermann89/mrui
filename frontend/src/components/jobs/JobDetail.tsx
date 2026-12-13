@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { Activity, type ReactNode, useState } from "react";
 import { isActive, jobStatus } from "./jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
@@ -43,6 +43,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const { data: jobs } = useJobs();
   const [compareId, setCompareId] = useState("");
   const abortJob = useAbortJob();
+  const [raw, setRaw] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
 
   if (isLoading) {
@@ -65,6 +66,9 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const isFinished = job.status === "finished";
   const isFailed = job.status === "failed";
   const hasResult = isFinished && job.result_available !== false;
+
+  const showRaw = !showLogs && raw && job.input_available;
+  const showImage = !showRaw && !showLogs && hasResult && !!job.result_shape;
 
   const candidates = (jobs?.jobs ?? [])
     .filter(
@@ -91,8 +95,8 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const logs = job.log_messages?.join("\n") ?? "";
 
   const renderHeader = (controls?: ReactNode) => (
-    <header className="shrink-0 min-h-11 px-3 py-1 border-b flex flex-wrap items-center gap-x-2 gap-y-1 bg-[var(--color-background)] text-xs text-[var(--color-muted-foreground)]">
-      <div className="flex items-center min-w-0 grow basis-36 gap-3">
+    <header className="job-header shrink-0 min-h-11 px-3 py-1 border-b flex flex-wrap items-center gap-x-2 gap-y-1 bg-[var(--color-background)] text-xs text-[var(--color-muted-foreground)]">
+      <div className="job-meta flex items-center min-w-0 gap-2">
         <h2 className="text-sm font-medium truncate min-w-0 text-[var(--color-foreground)]" title={job.name}>
           {job.name}
         </h2>
@@ -123,7 +127,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
           </Tooltip>
         </TooltipProvider>
 
-        <time dateTime={job.created_at} className="desktop-only shrink-0 tabular-nums">
+        <time dateTime={job.created_at} className="hidden 2xl:block shrink-0 tabular-nums">
           {dateStr} {timeStr}
         </time>
         {job.input_available && (
@@ -131,22 +135,40 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
             href={getInputDownloadUrl(jobId)}
             download
             title={`Download ${job.input_filename}`}
-            className="hidden xl:flex items-center gap-1 min-w-0 hover:underline"
+            className="hidden 2xl:flex shrink-0 hover:underline"
           >
             <FileText size={13} className="shrink-0" />
-            <span className="max-w-40 truncate">{job.input_filename}</span>
           </a>
         )}
       </div>
+      {job.input_available && (
+        <div className="flex rounded bg-[var(--color-muted)] p-0.5">
+          {[false, true].map((kspace) => (
+            <button
+              key={String(kspace)}
+              className="rounded px-2 h-6 font-medium aria-pressed:bg-brand aria-pressed:text-white"
+              aria-pressed={!showLogs && raw === kspace}
+              onClick={() => {
+                setShowLogs(false);
+                setRaw(kspace);
+              }}
+            >
+              {kspace ? "K-space" : hasResult ? "Image" : "Status"}
+            </button>
+          ))}
+        </div>
+      )}
       {controls}
-      <div className="flex items-center gap-1 shrink-0">
-        {controls && (
+      <div className="job-actions ml-auto flex items-center gap-1 shrink-0">
+        {hasResult && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant={comparison ? "secondary" : "ghost"}
                 size="sm"
                 className="h-6 px-2 text-xs gap-1"
+                disabled={!showImage}
+                title="Compare results"
                 aria-label="Compare results"
               >
                 <Columns2 className="w-3 h-3" />
@@ -181,7 +203,6 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {job.input_available && <KSpaceViewer jobId={jobId} />}
         {job.input_available && (
           <Button
             variant="ghost"
@@ -195,12 +216,13 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
             <span className="tablet-up">Reconstruct again</span>
           </Button>
         )}
-        {(isFinished || isFailed) && logs && (
+        {(isFinished || isFailed) && (
           <Button
             variant={showLogs ? "secondary" : "ghost"}
             size="sm"
             onClick={() => setShowLogs(!showLogs)}
             className="h-6 px-2 text-xs font-medium gap-1"
+            disabled={!logs}
             title="Toggle logs"
           >
             <ScrollText className="w-3 h-3" />
@@ -267,21 +289,8 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
     </header>
   );
 
-  if (!showLogs && hasResult && job.result_shape) {
+  const renderStatus = () => {
     return (
-      <VolumeViewer
-        key={jobId}
-        job={job}
-        comparison={comparison}
-        resultShape={job.result_shape}
-        renderHeader={renderHeader}
-      />
-    );
-  }
-
-  return (
-    <div className="h-full flex flex-col">
-      {renderHeader()}
       <div className="flex-1 overflow-hidden relative">
         {showLogs ? (
           <div className="absolute inset-0 bg-[var(--color-background)] z-10 p-3 overflow-auto">
@@ -289,19 +298,17 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
               {logs}
             </pre>
           </div>
-        ) : null}
-
-        {!showLogs && hasResult ? (
+        ) : hasResult ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)] gap-2">
             <Loader2 className="h-6 w-6 animate-spin" />
             <p className="text-sm">Preparing result...</p>
           </div>
-        ) : !showLogs && isFinished && !hasResult ? (
+        ) : isFinished ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)] gap-2">
             <AlertCircle className="h-6 w-6 opacity-40" />
             <p className="text-sm">The result file is no longer available.</p>
           </div>
-        ) : !showLogs && isActive(job) ? (
+        ) : isActive(job) ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)] gap-2">
             {job.iteration != null && "iterations" in job.params ? (
               <progress aria-label="Reconstruction iterations" className="w-56 h-2 accent-primary" value={job.iteration} max={job.params.iterations} />
@@ -320,7 +327,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
               <p className="text-sm text-destructive">Could not cancel this job. Try again.</p>
             )}
           </div>
-        ) : !showLogs && isFailed ? (
+        ) : isFailed ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-destructive)] p-6 gap-2">
             <AlertCircle className="h-6 w-6" />
             <p className="text-sm font-medium">Reconstruction {job.status}</p>
@@ -332,12 +339,31 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
               </div>
             )}
           </div>
-        ) : !showLogs ? (
+        ) : (
           <div className="h-full flex items-center justify-center text-[var(--color-muted-foreground)]">
             <p className="text-sm">{jobStatus(job)}</p>
           </div>
-        ) : null}
+        )}
       </div>
+    );
+  };
+
+  return (
+    <div className="h-full flex flex-col @container/job">
+      {hasResult && job.result_shape && (
+        <Activity mode={showImage ? "visible" : "hidden"}>
+          <VolumeViewer
+            key={jobId}
+            job={job}
+            comparison={comparison}
+            resultShape={job.result_shape}
+            renderHeader={showImage ? renderHeader : () => null}
+          />
+        </Activity>
+      )}
+      {!showImage && !showRaw && renderHeader()}
+      {showRaw && <KSpaceViewer jobId={jobId} renderHeader={renderHeader} />}
+      {!showImage && !showRaw && renderStatus()}
     </div>
   );
 }
