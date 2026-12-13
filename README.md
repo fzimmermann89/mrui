@@ -16,7 +16,7 @@ uv run --python 3.14 prod
 Open [localhost:8000](http://localhost:8000). The command starts the web UI, API and reconstruction worker.
 The built frontend is included, so you don't need Node.js.
 
-Upload an ISMRMRD or MR2 measurement, or paste a public Zenodo file link.
+Upload an ISMRMRD or MR2 measurement, or paste a public Zenodo file link and click **Load**.
 For ZIP archives, extract the scan first. Choose **Direct reconstruction** and click **Run reconstruction**.
 Jobs run in the background. You can close the tab and return later.
 
@@ -33,8 +33,8 @@ falls in k-space. Choose **Trajectory** to follow a single spoke.
 
 ### Change the reconstruction
 
-Choose **Reconstruct again** to reuse the input. Select **Wavelet**, set regularization to
-`0.005` and iterations to `60`, then run the new job. The original result stays available.
+Choose **Reconstruct again** to reuse the input. Select **Wavelet** and run the job with
+the defaults (regularization `0.005`, `60` iterations). The original result stays available.
 
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
@@ -68,15 +68,15 @@ Press **?** for viewer shortcuts. On touchscreens, pinch to zoom and drag with t
 
 Choose **Export → Python script**. Save the input and any noise or Pulseq files beside
 `reconstruct.py`. Install the dependencies listed in the script and run
-`python reconstruct.py` to write `reconstruction.h5`. You can edit the `Settings`
-dataclass and rerun the script without MRui.
+`python reconstruct.py` to write `reconstruction.h5` without MRui.
+To try different settings, rename `reconstruction.h5`, edit the `Settings` dataclass and rerun the script.
 
 For the reconstructed image alone, export MR2 HDF5, NumPy, NIfTI or DICOM.
 
 ## Development
 
 For live frontend updates, install Node.js and run `npm ci --prefix frontend`, then
-`uv run dev`. Open [localhost:5173](http://localhost:5173).
+`uv run --python 3.14 dev`. Open [localhost:5173](http://localhost:5173).
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
@@ -85,4 +85,4 @@ For a custom form, see [SenseForm](frontend/src/components/algorithms/SenseForm.
 [form registry](frontend/src/components/algorithms/registry.ts).
 
 Explore the [API docs](http://localhost:8000/docs) while MRui is running.
-For MCP over stdio, use `uv run --isolated --only-group mcp python -m mrui.mcp_server`.
+For MCP over stdio, run `uv run --isolated --only-group mcp python -m mrui.mcp_server` from the repository root.
