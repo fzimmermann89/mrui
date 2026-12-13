@@ -1,0 +1,90 @@
+"""Optional stdio tools for a local MRui API."""
+
+import json
+import os
+from typing import Any
+from uuid import UUID
+
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+server = FastMCP("MRui")
+api = httpx.Client(
+    base_url=f"http://127.0.0.1:{int(os.getenv('MRUI_PORT', '8000'))}/api/",
+    trust_env=False,
+    timeout=60,
+)
+
+
+def _response(response: httpx.Response) -> dict[str, Any]:
+    if response.is_client_error:
+        raise ValueError(response.json()["detail"])
+    return response.raise_for_status().json()
+
+
+@server.tool()
+def list_algorithms() -> dict[str, Any]:
+    """List reconstruction algorithms, default parameters and setting constraints."""
+    return _response(api.get("algorithms"))
+
+
+@server.tool()
+def job_status(job_id: UUID) -> dict[str, Any]:
+    """Get job progress, errors and result availability."""
+    return _response(api.get(f"jobs/{job_id}"))
+
+
+@server.tool()
+def list_jobs() -> list[dict[str, Any]]:
+    """Find existing jobs and inputs available for reconstruction."""
+    jobs = _response(api.get("jobs"))["jobs"]
+    keys = ("id", "name", "algorithm", "status", "input_available")
+    return [{key: job[key] for key in keys} for job in jobs]
+
+
+@server.tool()
+def reconstruct_again(
+    job_id: UUID,
+    algorithm: str | None = None,
+    params: dict[str, Any] | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Reuse a job's input. Override its settings or select a new algorithm with fresh defaults."""
+    source = job_status(job_id)
+    algorithm = algorithm or source["algorithm"]
+    settings = source["params"].copy() if algorithm == source["algorithm"] else {}
+    settings.pop("noise_filename", None)
+    settings.pop("pulseq_filename", None)
+    settings.update(params or {})
+    response = api.post(
+        "jobs",
+        data={
+            "source_job_id": str(job_id),
+            "algorithm": algorithm,
+            "params": json.dumps(settings),
+            "name": name or source["name"],
+        },
+    )
+    return _response(response)["job"]
+
+
+@server.tool()
+def cancel_job(job_id: UUID) -> dict[str, Any]:
+    """Request cancellation of a queued or running job."""
+    return _response(api.post(f"jobs/{job_id}/abort"))
+
+
+@server.tool()
+def result_links(job_id: UUID) -> dict[str, str]:
+    """Return local download URLs by format for an available reconstruction."""
+    job = job_status(job_id)
+    if not job["result_available"]:
+        raise ValueError(f"Result unavailable (job status: {job['status']})")
+    return {
+        fmt: f"{api.base_url}jobs/{job_id}/download?format={fmt}"
+        for fmt in job["available_formats"]
+    }
+
+
+if __name__ == "__main__":
+    server.run(transport="stdio")
