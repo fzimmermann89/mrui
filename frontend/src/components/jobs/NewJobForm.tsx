@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { AlgorithmFields } from "@/components/algorithms/AlgorithmFields";
+import { downloadZenodoFile } from "./zenodo";
 import type { AlgorithmParams } from "@/types";
 
 interface FormValues {
@@ -27,6 +28,11 @@ function isPulseqSelected(params: AlgorithmParams | undefined): boolean {
 
 export function NewJobForm({ onSuccess }: NewJobFormProps) {
   const [file, setFile] = useState<File | null>(null);
+  const [link, setLink] = useState("");
+  const [downloadError, setDownloadError] = useState("");
+  const [download, setDownload] = useState<AbortController | null>(null);
+  useEffect(() => () => download?.abort(), [download]);
+
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const embeddedTrajectory = file?.name.toLowerCase().endsWith(".mr2") ?? false;
@@ -55,6 +61,9 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
 
   const handleFileChange = useCallback(
     (selectedFile: File | null) => {
+      download?.abort();
+      setLink("");
+      setDownloadError("");
       setFile(selectedFile);
       if (selectedFile?.name.toLowerCase().endsWith(".mr2")) {
         setValue("params.trajectory_calculator", "auto");
@@ -67,8 +76,22 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
         }
       }
     },
-    [file, getValues, setValue],
+    [download, file, getValues, setValue],
   );
+
+  async function loadZenodo() {
+    const controller = new AbortController();
+    setDownload(controller);
+    setDownloadError("");
+    try {
+      const measurement = await downloadZenodoFile(link, controller.signal);
+      if (!controller.signal.aborted) handleFileChange(measurement);
+    } catch (error) {
+      if (!controller.signal.aborted && error instanceof Error) setDownloadError(error.message);
+    } finally {
+      setDownload(null);
+    }
+  }
 
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
@@ -101,7 +124,7 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   }, []);
 
   const onSubmit = async (data: FormValues) => {
-    if (!file || !data.params) return;
+    if (link || !file || !data.params) return;
 
     const formData = new FormData();
     formData.append("file", file);
@@ -135,7 +158,10 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
               ref={fileInputRef}
               type="file"
               accept=".h5,.ismrmrd,.mr2,.mrd"
-              onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
+              onChange={(e) => {
+                handleFileChange(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
               className="hidden"
             />
             <button
@@ -152,6 +178,37 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
               <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
               <span className="truncate">{file?.name ?? "Choose or drop an ISMRMRD or MR2 file"}</span>
             </button>
+            <div className="mt-2 flex gap-2">
+              <Input
+                aria-label="Public Zenodo file link"
+                placeholder="Or paste a public Zenodo file link"
+                value={link}
+                disabled={!!download || createJob.isPending}
+                onChange={(event) => {
+                  setLink(event.target.value.trim());
+                  setDownloadError("");
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (link) void loadZenodo();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!link || createJob.isPending}
+                onClick={() => download ? download.abort() : loadZenodo()}
+              >
+                {download ? "Cancel" : "Load"}
+              </Button>
+            </div>
+            {downloadError && (
+              <p role="alert" className="mt-1 text-xs text-[var(--color-destructive)]">
+                {downloadError}
+              </p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -221,7 +278,13 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
 
           <Button
             type="submit"
-            disabled={!file || !algorithmInfo || createJob.isPending || !selectedParams}
+            disabled={
+              !!link ||
+              !file ||
+              !algorithmInfo ||
+              createJob.isPending ||
+              !selectedParams
+            }
             className="w-full"
           >
             {createJob.isPending ? (
