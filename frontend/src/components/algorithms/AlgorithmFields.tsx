@@ -14,57 +14,65 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
   const dcf = useWatch({ control, name: "params.dcf" });
-  const fields = algorithm.fields.filter(({ key, shared }) => {
-    if (key === "dcf_iterations") return dcf === "pipe";
-    if (key === "trajectory_calculator") return !embeddedTrajectory;
-    return shared || !CustomForm;
-  });
+  const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
+  const specific = algorithm.fields.filter((field) => !field.shared);
+  const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
+
+  function renderField(parameter: AlgorithmInfo["fields"][number]) {
+    const { key, title, type, enum: choices, minimum, maximum, description } = parameter;
+    const name = `params.${key}`;
+    const numeric = type === "integer" || type === "number";
+    return (
+      <div key={key} className="min-w-0 space-y-1.5">
+        <Label htmlFor={name}>{title}</Label>
+        {embeddedTrajectory && key === "trajectory_calculator" ? (
+          <Input id={name} value="From MR2 file" readOnly />
+        ) : choices ? (
+          <Controller
+            control={control}
+            name={name}
+            render={({ field }) => (
+              <Select onValueChange={field.onChange} value={field.value}>
+                <SelectTrigger id={name}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {choices.map((choice) => (
+                    <SelectItem key={choice} value={choice}>
+                      {optionLabel(choice)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          />
+        ) : type === "boolean" ? (
+          <input id={name} type="checkbox" {...register(name)} />
+        ) : (
+          <Input
+            id={name}
+            type={numeric ? "number" : "text"}
+            required={numeric}
+            step={type === "integer" ? 1 : "any"}
+            min={minimum ?? undefined}
+            max={maximum ?? undefined}
+            {...register(name, { valueAsNumber: numeric })}
+          />
+        )}
+        {description && <p className="text-xs text-[var(--color-muted-foreground)]">{description}</p>}
+      </div>
+    );
+  }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {fields.map(({ key, title, type, enum: choices, minimum, maximum, description }) => {
-        const name = `params.${key}`;
-        const numeric = type === "integer" || type === "number";
-        return (
-          <div className={fields.length === 1 ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"} key={key}>
-            <Label htmlFor={name}>{title}</Label>
-            {choices ? (
-              <Controller
-                control={control}
-                name={name}
-                render={({ field }) => (
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <SelectTrigger id={name}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {choices.map((choice) => (
-                        <SelectItem key={choice} value={choice}>
-                          {optionLabel(choice)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            ) : type === "boolean" ? (
-              <input id={name} type="checkbox" {...register(name)} />
-            ) : (
-              <Input
-                id={name}
-                type={numeric ? "number" : "text"}
-                required={numeric}
-                step={type === "integer" ? 1 : "any"}
-                min={minimum ?? undefined}
-                max={maximum ?? undefined}
-                {...register(name, { valueAsNumber: numeric })}
-              />
-            )}
-            {description && <p className="text-xs text-[var(--color-muted-foreground)]">{description}</p>}
-          </div>
-        );
-      })}
-      {CustomForm && <CustomForm />}
+    <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2">
+      {shared.map(renderField)}
+      {(CustomForm || specific.length > 0) && (
+        <div className="col-span-full grid grid-cols-subgrid gap-y-3">
+          {CustomForm ? <CustomForm /> : specific.map(renderField)}
+        </div>
+      )}
+      {dcf === "pipe" && iterations && renderField(iterations)}
     </div>
   );
 }
