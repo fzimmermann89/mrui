@@ -30,6 +30,7 @@ from mrui.models import (
     JobsListResponse,
     ParameterField,
 )
+from mrui.phantom import shepp_logan
 from mrui.settings import Settings
 from mrui.storage import (
     delete_job,
@@ -179,6 +180,19 @@ def list_algorithms() -> AlgorithmsResponse:
             )
         )
     return AlgorithmsResponse(algorithms=algorithms)
+
+
+@api_router.get(
+    "/examples/shepp-logan.mr2",
+    response_class=Response,
+    operation_id="shepp_logan_example",
+)
+def shepp_logan_example() -> Response:
+    """Generate an MR2 input for the Shepp–Logan example."""
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "shepp-logan.mr2"
+        shepp_logan().save_as_mr2(path)
+        return Response(path.read_bytes(), media_type="application/octet-stream")
 
 
 @api_router.post("/jobs", response_model=CreateJobResponse, operation_id="create_job")

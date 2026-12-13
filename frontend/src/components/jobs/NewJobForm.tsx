@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { Upload, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,6 +70,17 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
     },
     [file, getValues, setValue],
   );
+
+  const example = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/examples/shepp-logan.mr2");
+      if (!response.ok) throw new Error("Failed to load the example");
+      return new File([await response.blob()], "shepp-logan.mr2");
+    },
+    onSuccess: (input) => {
+      if (!file) handleFileChange(input);
+    },
+  });
 
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
@@ -150,6 +162,17 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
               <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
               <span className="truncate">{file?.name ?? "Choose or drop an ISMRMRD or MR2 file"}</span>
             </button>
+            {!file && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                disabled={example.isPending}
+                onClick={() => example.mutate()}
+              >
+                {example.isPending ? "Loading example…" : example.isError ? "Retry Shepp–Logan example" : "Use Shepp–Logan example"}
+              </Button>
+            )}
           </div>
 
           <div className="space-y-1.5">
