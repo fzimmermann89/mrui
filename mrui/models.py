@@ -1,13 +1,23 @@
 from __future__ import annotations
 
 from datetime import datetime
+from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from mrui.algorithms import AlgorithmParams
-from mrui.algorithms.base import DownloadFormat, Encoding
+from mrui.algorithms.base import Encoding
 from mrui.job_status import JobStatus
+
+
+class DownloadFormat(str, Enum):
+    """Available download formats."""
+
+    NPY = "npy"
+    NII = "nii"
+    H5 = "h5"
+    DICOM = "dicom"
 
 
 class ParameterField(BaseModel):
@@ -43,12 +53,10 @@ class Job(BaseModel):
     id: str
     name: str
     status: JobStatus
-    algorithm: str
     params: AlgorithmParams
     result_shape: list[int] | None
-    available_formats: list[DownloadFormat]
     created_at: datetime
-    encoding: Encoding | None = None
+    encoding: Encoding
     input_filename: str
     input_available: bool = True
     result_available: bool = True
@@ -58,6 +66,16 @@ class Job(BaseModel):
     cancel_requested: bool = False
     stage: str | None = None
     iteration: int | None = None
+
+    @computed_field
+    @property
+    def algorithm(self) -> str:
+        return self.params.algorithm
+
+    @computed_field
+    @property
+    def available_formats(self) -> list[DownloadFormat]:
+        return list(DownloadFormat)
 
 
 class JobsListResponse(BaseModel):

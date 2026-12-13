@@ -11,10 +11,3 @@ export type CreateJobResponse = components["schemas"]["CreateJobResponse"];
 export type AlgorithmParams = Job["params"];
 
 export type Orientation = "zy" | "zx" | "yx";
-
-export interface VolumeMetadata {
-  shape: number[];
-  dtype: "float32";
-  order: string;
-  batchIndex: number[];
-}

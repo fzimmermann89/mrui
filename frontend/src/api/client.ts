@@ -4,7 +4,6 @@ import type {
   JobsListResponse,
   AlgorithmsResponse,
   CreateJobResponse,
-  VolumeMetadata,
   DownloadFormat,
 } from "@/types";
 
@@ -68,40 +67,6 @@ async function deleteJob(jobId: string): Promise<void> {
     const error = await res.text();
     throw new Error(error || "Failed to delete job");
   }
-}
-
-// Fetch 3D volume as Float32Array
-export async function fetchVolume(
-  jobId: string,
-  batchIndices: number[]
-): Promise<{ data: Float32Array; metadata: VolumeMetadata }> {
-  const batchParam = batchIndices.length > 0 ? batchIndices.join(",") : "";
-  const url = `${API_BASE}/jobs/${jobId}/volume${batchParam ? `?batch=${batchParam}` : ""}`;
-
-  const res = await fetch(url);
-  if (!res.ok) {
-    if (res.status === 409) throw new Error("Job not finished");
-    throw new Error("Failed to fetch volume");
-  }
-
-  const shapeHeader = res.headers.get("X-Volume-Shape") || "";
-  const order = res.headers.get("X-Order") || "C";
-  const batchIndexHeader = res.headers.get("X-Batch-Index") || "";
-
-  const buffer = await res.arrayBuffer();
-  const data = new Float32Array(buffer);
-
-  const metadata: VolumeMetadata = {
-    shape: shapeHeader.split(",").map(Number).filter((n) => !isNaN(n)),
-    dtype: "float32",
-    order,
-    batchIndex: batchIndexHeader
-      .split(",")
-      .map(Number)
-      .filter((n) => !isNaN(n)),
-  };
-
-  return { data, metadata };
 }
 
 export type Display = {

@@ -132,7 +132,8 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     if (source) formData.append("source_job_id", source.id);
     else if (file) formData.append("file", file);
     else return;
-    formData.append("algorithm", data.params.algorithm);
+    const { algorithm, ...params } = data.params;
+    formData.append("algorithm", algorithm);
     if (data.name.trim()) {
       formData.append("name", data.name.trim());
     }
@@ -141,7 +142,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     const noise = data.noise?.[0];
     if (pulseq) formData.append("pulseq_file", pulseq);
     if (noise) formData.append("noise_file", noise);
-    formData.append("params", JSON.stringify(data.params));
+    formData.append("params", JSON.stringify(params));
 
     try {
       const result = await createJob.mutateAsync(formData);

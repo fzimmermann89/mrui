@@ -11,10 +11,10 @@ from mrui.algorithms import base, get_algorithm, preprocessing
 from mrui.models import Job
 
 
-def _settings(job: Job, encoding: base.Encoding) -> str:
+def _settings(job: Job) -> str:
     values = job.params.model_dump(mode="json", exclude={"algorithm"})
-    values["trajectory_calculator"] = encoding.trajectory
-    values["embedded_calibration"] = encoding.embedded_calibration
+    values["trajectory_calculator"] = job.encoding.trajectory
+    values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [
         "@dataclass",
         "class Settings:",
@@ -42,7 +42,7 @@ def _definitions(source: str, nodes: list[ast.stmt]):
         yield "\n".join(lines[start.lineno - 1 : node.end_lineno])
 
 
-def reconstruction_script(job: Job, encoding: base.Encoding) -> str:
+def reconstruction_script(job: Job) -> str:
     algorithm = get_algorithm(job.algorithm)
     cls = type(algorithm)
     solver = sys.modules[cls.__module__]
@@ -127,7 +127,7 @@ from __future__ import annotations
 {"\n".join(lines)}
 
 
-{_settings(job, encoding)}
+{_settings(job)}
 
 
 {body}

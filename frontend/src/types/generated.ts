@@ -4,26 +4,6 @@
  */
 
 export interface paths {
-    "/api/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Health
-         * @description Return API health status.
-         */
-        get: operations["health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/algorithms": {
         parameters: {
             query?: never;
@@ -63,7 +43,7 @@ export interface paths {
          *
          *     Supply fresh algorithm settings as JSON in params. A source job supplies
          *     only files. PyPulseq and uploaded noise reuse its corresponding files
-         *     unless replacements are uploaded. Omit filenames from params.
+         *     unless replacements are uploaded. Omit filenames and the algorithm ID from params.
          */
         post: operations["create_job"];
         delete?: never;
@@ -91,6 +71,66 @@ export interface paths {
          * @description Delete a terminal-state job and its associated files.
          */
         delete: operations["delete_job"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/abort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Abort Job
+         * @description Abort a queued or running job and persist cancel metadata.
+         */
+        post: operations["abort_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/input": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Job Input
+         * @description Download one of the files uploaded with this job.
+         */
+        get: operations["download_job_input"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/script": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Job Script
+         * @description Download a standalone MRtwo reconstruction script.
+         */
+        get: operations["download_job_script"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -150,26 +190,6 @@ export interface paths {
         get: operations["get_window_stats"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/{job_id}/abort": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Abort Job
-         * @description Abort a queued or running job and persist cancel metadata.
-         */
-        post: operations["abort_job"];
         delete?: never;
         options?: never;
         head?: never;
@@ -242,7 +262,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs/{job_id}/input": {
+    "/api/health": {
         parameters: {
             query?: never;
             header?: never;
@@ -250,30 +270,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Download Job Input
-         * @description Download one of the files uploaded with this job.
+         * Health
+         * @description Return API health status.
          */
-        get: operations["download_job_input"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/{job_id}/script": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Download Job Script
-         * @description Download a standalone MRtwo reconstruction script.
-         */
-        get: operations["download_job_script"];
+        get: operations["health"];
         put?: never;
         post?: never;
         delete?: never;
@@ -490,20 +490,16 @@ export interface components {
             /** Name */
             name: string;
             status: components["schemas"]["JobStatus"];
-            /** Algorithm */
-            algorithm: string;
             /** Params */
             params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
             /** Result Shape */
             result_shape: number[] | null;
-            /** Available Formats */
-            available_formats: components["schemas"]["DownloadFormat"][];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            encoding?: components["schemas"]["Encoding"] | null;
+            encoding: components["schemas"]["Encoding"];
             /** Input Filename */
             input_filename: string;
             /**
@@ -531,6 +527,10 @@ export interface components {
             stage?: string | null;
             /** Iteration */
             iteration?: number | null;
+            /** Algorithm */
+            readonly algorithm: string;
+            /** Available Formats */
+            readonly available_formats: components["schemas"]["DownloadFormat"][];
         };
         /**
          * JobStatus
@@ -925,26 +925,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    health: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HealthResponse"];
-                };
-            };
-        };
-    };
     list_algorithms: {
         parameters: {
             query?: never;
@@ -1078,6 +1058,97 @@ export interface operations {
             };
         };
     };
+    abort_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_job_input: {
+        parameters: {
+            query?: {
+                kind?: "data" | "noise" | "pulseq";
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_job_script: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_job_volume: {
         parameters: {
             query?: {
@@ -1166,37 +1237,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WindowStatsResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    abort_job: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */
@@ -1307,44 +1347,11 @@ export interface operations {
             };
         };
     };
-    download_job_input: {
-        parameters: {
-            query?: {
-                kind?: "data" | "noise" | "pulseq";
-            };
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_job_script: {
+    health: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                job_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1354,15 +1361,8 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
         };
