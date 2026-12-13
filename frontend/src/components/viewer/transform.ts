@@ -1,118 +1,46 @@
-export interface ViewTransform {
-  scale: number;
-  translate: { x: number; y: number };
+export type Point = [number, number];
+
+export function pixel(x: number, y: number, rect: DOMRect, width: number, height: number): Point {
+  return [
+    Math.min(width - 1, Math.max(0, Math.floor(((x - rect.left) / rect.width) * width))),
+    Math.min(height - 1, Math.max(0, Math.floor(((y - rect.top) / rect.height) * height))),
+  ];
 }
 
-export interface FittedRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+export function box([x, y]: Point, [u, v]: Point) {
+  return { x: Math.min(x, u), y: Math.min(y, v), w: Math.abs(x - u) + 1, h: Math.abs(y - v) + 1 };
 }
 
-export interface ImagePoint {
-  x: number;
-  y: number;
-}
-
-export function getFittedRect(
-  containerWidth: number,
-  containerHeight: number,
-  imageWidth: number,
-  imageHeight: number
-): FittedRect {
-  const containerAspect = containerWidth / containerHeight;
-  const imageAspect = imageWidth / imageHeight;
-
-  if (imageAspect > containerAspect) {
-    const width = containerWidth;
-    const height = containerWidth / imageAspect;
-    return { x: 0, y: (containerHeight - height) * 0.5, width, height };
-  }
-
-  const height = containerHeight;
-  const width = containerHeight * imageAspect;
-  return { x: (containerWidth - width) * 0.5, y: 0, width, height };
-}
-
-export function screenToUv(
+// Keep the pixel under the pointer fixed as the scale changes.
+export function zoomOffset(
   x: number,
   y: number,
-  rect: FittedRect
-): { inBounds: boolean; u: number; v: number } {
-  const relX = x - rect.x;
-  const relY = y - rect.y;
-  const inBounds = relX >= 0 && relY >= 0 && relX <= rect.width && relY <= rect.height;
-  return {
-    inBounds,
-    u: rect.width > 0 ? relX / rect.width : 0,
-    v: rect.height > 0 ? relY / rect.height : 0,
-  };
+  rect: DOMRect,
+  from: number,
+  target: number,
+  [px, py]: Point,
+): Point {
+  const scale = from / target - 1;
+  return [
+    px + ((x - rect.left) / rect.width - 0.5 + px) * scale,
+    py + ((y - rect.top) / rect.height - 0.5 + py) * scale,
+  ];
 }
 
-export function uvToImage(
-  u: number,
-  v: number,
-  imageWidth: number,
-  imageHeight: number,
-  transform: ViewTransform
-): ImagePoint {
-  const tx = transform.translate.x / imageWidth;
-  const ty = transform.translate.y / imageHeight;
-  const sampleU = (u - 0.5) / transform.scale + 0.5 - tx;
-  const sampleV = (v - 0.5) / transform.scale + 0.5 - ty;
-  return { x: sampleU * imageWidth, y: sampleV * imageHeight };
-}
-
-export function panByScreenDelta(
-  transform: ViewTransform,
-  dxScreen: number,
-  dyScreen: number,
-  imageWidth: number,
-  imageHeight: number,
-  rect: FittedRect
-): ViewTransform {
-  if (rect.width <= 0 || rect.height <= 0) return transform;
-  const du = dxScreen / rect.width;
-  const dv = dyScreen / rect.height;
-  const nextTranslate = {
-    x: transform.translate.x + (du * imageWidth) / transform.scale,
-    y: transform.translate.y + (dv * imageHeight) / transform.scale,
-  };
-  return { ...transform, translate: nextTranslate };
-}
-
-export function zoomAtUv(
-  transform: ViewTransform,
-  zoomFactor: number,
-  u: number,
-  v: number,
-  imageWidth: number,
-  imageHeight: number,
-  minScale = 0.25,
-  maxScale = 20
-): ViewTransform {
-  const currentScale = transform.scale;
-  const targetScale = clamp(currentScale * zoomFactor, minScale, maxScale);
-  if (targetScale === currentScale) return transform;
-
-  const tx = transform.translate.x / imageWidth;
-  const ty = transform.translate.y / imageHeight;
-  const sampleU = (u - 0.5) / currentScale + 0.5 - tx;
-  const sampleV = (v - 0.5) / currentScale + 0.5 - ty;
-
-  const nextTx = (u - 0.5) / targetScale + 0.5 - sampleU;
-  const nextTy = (v - 0.5) / targetScale + 0.5 - sampleV;
-
-  return {
-    scale: targetScale,
-    translate: {
-      x: nextTx * imageWidth,
-      y: nextTy * imageHeight,
-    },
-  };
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
+export function regionWindow(
+  image: Float32Array,
+  width: number,
+  { x, y, w, h }: ReturnType<typeof box>,
+): Point | null {
+  const values: number[] = [];
+  for (let j = y; j < y + h; j++)
+    for (let i = x; i < x + w; i++) {
+      const v = image[j * width + i];
+      if (Number.isFinite(v)) values.push(v);
+    }
+  values.sort((a, b) => a - b);
+  const trim = Math.floor(values.length * 0.01);
+  const low = values[trim],
+    high = values[values.length - 1 - trim];
+  return high > low ? [low, high] : null;
 }

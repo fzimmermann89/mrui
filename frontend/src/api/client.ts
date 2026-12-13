@@ -104,19 +104,29 @@ export async function fetchVolume(
   return { data, metadata };
 }
 
+export type Display = {
+  component: "magnitude" | "phase" | "real" | "imaginary";
+  coil?: number;
+};
+
+function displayParams(batch: number[], {component, coil}: Display) {
+  const params = new URLSearchParams({component});
+  if (coil !== undefined) params.set("coil", String(coil));
+  if (batch.length) params.set("batch", batch.join(","));
+  return params;
+}
+
 export async function fetchSlice(
   jobId: string,
   orientation: "yx" | "zx" | "zy",
   index: number,
   batchIndices: number[],
+  display: Display,
   signal?: AbortSignal
 ): Promise<{ data: Float32Array; metadata: SliceMetadata }> {
-  const params = new URLSearchParams();
+  const params = displayParams(batchIndices, display);
   params.set("orientation", orientation);
   params.set("index", String(index));
-  if (batchIndices.length > 0) {
-    params.set("batch", batchIndices.join(","));
-  }
   const url = `${API_BASE}/jobs/${jobId}/slice?${params.toString()}`;
   const res = await fetch(url, { signal });
   if (!res.ok) {
@@ -156,22 +166,16 @@ export async function fetchSlice(
   return { data, metadata };
 }
 
-export interface WindowStats {
-  p01: number;
-  p99: number;
-}
+export type WindowStats = import("@/types/generated").components["schemas"]["WindowStatsResponse"];
 
 export async function fetchWindowStats(
   jobId: string,
   batchIndices: number[],
+  display: Display,
   signal?: AbortSignal
 ): Promise<WindowStats> {
-  const params = new URLSearchParams();
-  if (batchIndices.length > 0) {
-    params.set("batch", batchIndices.join(","));
-  }
-  const qs = params.toString();
-  const url = `${API_BASE}/jobs/${jobId}/window-stats${qs ? `?${qs}` : ""}`;
+  const params = displayParams(batchIndices, display);
+  const url = `${API_BASE}/jobs/${jobId}/window-stats?${params}`;
   const res = await fetch(url, { signal });
   if (!res.ok) {
     throw new Error("Failed to fetch window stats");

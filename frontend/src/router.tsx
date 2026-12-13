@@ -17,56 +17,16 @@ const rootRoute = createRootRoute({
 
 function RootComponent() {
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [showNewJob, setShowNewJob] = useState(false);
-
-  const handleSelectJob = (jobId: string | null) => {
-    setSelectedJobId(jobId);
-    setShowNewJob(false);
-  };
-
-  const handleNewJob = () => {
-    setSelectedJobId(null);
-    setShowNewJob(true);
-  };
-
-  const handleJobCreated = (jobId: string) => {
-    setSelectedJobId(jobId);
-    setShowNewJob(false);
-  };
 
   return (
-    <MainLayout
-      selectedJobId={selectedJobId}
-      onSelectJob={handleSelectJob}
-      onNewJob={handleNewJob}
-    >
-      {showNewJob ? (
-        <NewJobForm onSuccess={handleJobCreated} />
-      ) : selectedJobId ? (
-        <JobDetail jobId={selectedJobId} />
+    <MainLayout selectedJobId={selectedJobId} onSelectJob={setSelectedJobId}>
+      {selectedJobId ? (
+        <JobDetail key={selectedJobId} jobId={selectedJobId} />
       ) : (
-        <EmptyState onNewJob={handleNewJob} />
+        <NewJobForm onSuccess={setSelectedJobId} />
       )}
       <Outlet />
     </MainLayout>
-  );
-}
-
-function EmptyState({ onNewJob }: { onNewJob: () => void }) {
-  return (
-    <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)]">
-      <div className="text-center max-w-sm">
-        <p className="text-sm mb-4">
-          Select a job from the sidebar or create a new reconstruction job.
-        </p>
-        <button
-          onClick={onNewJob}
-          className="text-sm text-[var(--color-primary)] hover:underline"
-        >
-          Create your first job →
-        </button>
-      </div>
-    </div>
   );
 }
 
