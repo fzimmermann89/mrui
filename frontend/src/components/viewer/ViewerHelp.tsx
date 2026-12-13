@@ -19,6 +19,7 @@ export function ViewerHelp({ mode, hasSlices, hasFrames, onClose }: Props) {
       ? [["Hover or scroll", "Highlight a readout"]]
       : [
           ["Drag", "Adjust width ↔ and level ↕"],
+          ["Pinch / two-finger drag", "Zoom / pan"],
           ["Shift + drag", "Window a region"],
           ["Space + drag / middle drag", "Pan"],
           ["Right drag / Ctrl + wheel", "Zoom around the pointer"],

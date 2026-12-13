@@ -3,6 +3,7 @@ import { isActive, jobStatus } from "./jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
 import { getDownloadUrl, getInputDownloadUrl, getScriptDownloadUrl } from "@/api/client";
+import { JobsButton } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -57,6 +58,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   if (error || !job) {
     return (
       <div className="h-full flex items-center justify-center text-[var(--color-destructive)] gap-2 text-sm">
+        <JobsButton />
         <AlertCircle className="h-4 w-4" />
         Failed to load job
       </div>
@@ -97,6 +99,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const renderHeader = (controls?: ReactNode) => (
     <header className="job-header shrink-0 min-h-11 px-3 py-1 border-b flex flex-wrap items-center gap-x-2 gap-y-1 bg-[var(--color-background)] text-xs text-[var(--color-muted-foreground)]">
       <div className="job-meta flex items-center min-w-0 gap-2">
+        <JobsButton />
         <h2 className="text-sm font-medium truncate min-w-0 text-[var(--color-foreground)]" title={job.name}>
           {job.name}
         </h2>

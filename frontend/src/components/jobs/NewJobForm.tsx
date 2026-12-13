@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useForm, FormProvider, useWatch } from "react-hook-form";
 import { Upload, Loader2 } from "lucide-react";
+import { JobsButton } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, SettingLabel } from "@/components/ui/label";
@@ -157,7 +158,10 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
       <FormProvider {...methods}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="flex flex-col gap-2 @sm:flex-row @sm:items-center @sm:justify-between">
-            <h2 className="text-lg font-semibold">New reconstruction</h2>
+            <div className="flex items-center gap-2">
+              <JobsButton />
+              <h2 className="text-lg font-semibold">New reconstruction</h2>
+            </div>
             <Button
               type="submit"
               disabled={

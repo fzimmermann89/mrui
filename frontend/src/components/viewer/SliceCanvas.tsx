@@ -196,7 +196,7 @@ export function SliceCanvas({
         )}
       </div>
       {navigation.count > 1 && (
-        <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
+        <div className="@container flex flex-wrap items-center justify-center gap-1 px-2 py-1.5">
           <IndexControl {...navigation} />
           <input
             type="range"
@@ -204,7 +204,7 @@ export function SliceCanvas({
             max={navigation.count}
             value={navigation.index + 1}
             aria-label={`${navigation.label} position`}
-            className="flex-1 min-w-0 h-1 accent-brand-light cursor-pointer"
+            className="@max-[230px]:hidden flex-1 min-w-0 h-1 accent-brand-light cursor-pointer"
             onChange={(event) => navigation.onChange(event.target.valueAsNumber - 1)}
           />
         </div>

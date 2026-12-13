@@ -61,7 +61,7 @@ export function IndexControl({ label, count, index, onChange }: Navigation) {
   return (
     <div
       ref={ref}
-      className="inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--color-muted-foreground)]"
+      className="index-control inline-flex items-center gap-1 text-[11px] tabular-nums text-[var(--color-muted-foreground)]"
     >
       <span className="font-medium text-[var(--color-foreground)]">{label}</span>
       <Hint text={`Previous ${label}`}>
@@ -362,7 +362,7 @@ interface ToolbarProps {
 export function ViewerToolbar({ children, zoom, setZoom, expanded, onExpand, onHelp, hideZoom }: ToolbarProps) {
   return (
     <div className="viewer-toolbar flex items-center min-w-0 flex-1 text-[var(--color-foreground)]">
-      <div className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
+      <div className="viewer-selectors flex flex-1 min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
         {children}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">

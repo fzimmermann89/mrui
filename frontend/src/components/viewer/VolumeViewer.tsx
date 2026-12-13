@@ -164,7 +164,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
     }
 
     return (
-      <div key={current.id} className="flex flex-1 min-w-0 flex-col bg-black">
+      <div key={current.id} className="flex flex-1 min-w-0 min-h-0 flex-col bg-black">
         {comparison && (
           <div className="truncate px-3 py-1 text-xs text-slate-300" title={new Date(current.created_at).toLocaleString()}>
             {current.name} <span className="ml-2 text-slate-400">{current.algorithm}</span>
@@ -330,7 +330,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           )}
         </ViewerToolbar>,
       )}
-      <div className="flex flex-1 min-h-0 gap-px bg-white/20">
+      <div className="flex flex-1 min-h-0 gap-px bg-white/20 portrait:max-lg:flex-col">
         {renderPane(job, stats)}
         {comparison && renderPane(comparison, other)}
       </div>
