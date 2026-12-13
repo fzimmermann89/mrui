@@ -205,9 +205,29 @@ export interface paths {
         };
         /**
          * Get Job Kspace
-         * @description Return one input plane as consecutive log magnitude and phase byte arrays.
+         * @description Return one input plane as consecutive log magnitude, phase and optional mask arrays.
          */
         get: operations["get_job_kspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/trajectory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job Trajectory
+         * @description Return interleaved kx, ky float32 samples grouped by readout.
+         */
+        get: operations["get_job_trajectory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1163,6 +1183,38 @@ export interface operations {
         parameters: {
             query?: {
                 coil?: number;
+                partition?: number;
+                batch?: string | null;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_trajectory: {
+        parameters: {
+            query?: {
                 partition?: number;
                 batch?: string | null;
             };

@@ -131,6 +131,18 @@ Magnitude defaults to root-sum-of-squares (RSS). For separate coils, choose
 one coil to inspect its complex values. Switching from RSS to phase, real or
 imaginary selects the first coil.
 
+### Inspecting the measurement
+
+Choose **K-space** to inspect the input, even while a job is running or after it
+fails. Scroll to step through the selected dimension. Magnitude is in dB relative
+to the peak of each plane. Phase is in radians. Hover to inspect a sample.
+
+Cartesian scans with unambiguous grid positions show missing lines as gaps.
+Other scans show readouts by sample index. Choose **Trajectory** to see their
+kx and ky coordinates at equal scale. Hover or scroll to highlight a readout.
+On large planes, each reduced pixel shows the strongest sample in its block
+and the phase of that same sample.
+
 ## Reconstruction scripts
 
 Choose **Export → Python script** on a finished job. Download the original input
