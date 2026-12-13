@@ -225,7 +225,13 @@ export interface paths {
         };
         /**
          * Get Job Trajectory
-         * @description Return interleaved kx, ky float32 samples grouped by readout.
+         * @description Return interleaved little-endian float32 kx, ky pairs in readout order.
+         *
+         *     X-Trajectory gives display [readouts, samples per readout], original readouts,
+         *     subsampled and projection (varying kz). With coil, it includes the input shape
+         *     and selected batch, coil and partition indices. Two uint8 arrays follow the
+         *     pairs in the same order: magnitude (-80..0 dB relative to the full selected
+         *     plane peak), then phase (-pi..pi).
          */
         get: operations["get_job_trajectory"];
         put?: never;
@@ -1217,6 +1223,7 @@ export interface operations {
             query?: {
                 partition?: number;
                 batch?: string | null;
+                coil?: number | null;
             };
             header?: never;
             path: {

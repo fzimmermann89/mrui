@@ -770,6 +770,17 @@ def _grid_axes(
     return axes[0], axes[1]
 
 
+def _encode_samples(
+    magnitude: np.ndarray, plane: np.ndarray, peak: float
+) -> list[np.ndarray]:
+    """Map -80..0 dB relative to the plane peak and -pi..pi to grayscale."""
+    if peak > 0:
+        magnitude /= peak
+    log_magnitude = 1 + np.log10(np.maximum(magnitude, 1e-4)) / 4
+    phase = (np.angle(plane) / np.pi + 1) / 2
+    return [log_magnitude, phase]
+
+
 @api_router.get(
     "/jobs/{job_id}/kspace",
     response_class=Response,
@@ -825,13 +836,7 @@ def get_job_kspace(
             "origin": [0, 0],
             "mask": not acquired.all(),
         }
-        peak = magnitude.max()
-        if peak > 0:
-            magnitude /= peak
-        # Map -80..0 dB relative to this plane and -pi..pi to 8-bit grayscale.
-        log_magnitude = 1 + np.log10(np.maximum(magnitude, 1e-4)) / 4
-        phase = (np.angle(plane) / np.pi + 1) / 2
-        pixels: list[np.ndarray] = [log_magnitude, phase]
+        pixels = _encode_samples(magnitude, plane, magnitude.max())
         if metadata["mask"]:
             pixels.append(acquired)
         return Response(
@@ -850,18 +855,29 @@ def get_job_trajectory(
     job_id: str,
     partition: int = 0,
     batch: str | None = None,
+    coil: int | None = None,
     settings: Settings = Depends(get_settings),
 ) -> Response:
-    """Return interleaved kx, ky float32 samples grouped by readout."""
+    """Return interleaved little-endian float32 kx, ky pairs in readout order.
+
+    X-Trajectory gives display [readouts, samples per readout], original readouts,
+    subsampled and projection (varying kz). With coil, it includes the input shape
+    and selected batch, coil and partition indices. Two uint8 arrays follow the
+    pairs in the same order: magnitude (-80..0 dB relative to the full selected
+    plane peak), then phase (-pi..pi).
+    """
     with _kspace_lock:
         raw = _load_kdata(_load_job(job_id, settings), settings)
-        *batches, _, partitions, rows, columns = raw.data.shape
+        *batches, coils, partitions, rows, columns = raw.data.shape
         indices = _resolve_batch_indices(batch, tuple(batches))
         if not 0 <= partition < partitions:
             raise HTTPException(400, "Partition out of range")
 
+        if coil is not None and not 0 <= coil < coils:
+            raise HTTPException(400, "Coil out of range")
+
         kx, ky, kz = (
-            axis.expand(raw.data.shape)[*indices, 0, partition].numpy()
+            axis.expand(raw.data.shape)[*indices, coil or 0, partition].numpy()
             for axis in (raw.traj.kx, raw.traj.ky, raw.traj.kz)
         )
         projection = bool(kz.min() != kz.max())
@@ -884,8 +900,26 @@ def get_job_trajectory(
             "readouts": rows,
             "subsampled": samples < columns or count < rows,
         }
+        body = points.astype("<f4", copy=False).tobytes()
+        if coil is not None:
+            selected = (*indices, coil, partition)
+            plane = raw.data[selected].numpy()
+            # Bound temporary magnitudes even for large, non-contiguous planes.
+            peak = 0.0
+            for block in np.nditer(
+                plane, flags=["external_loop", "buffered"], buffersize=limit
+            ):
+                amplitudes = np.abs(block)
+                peak = max(
+                    peak, amplitudes.max(where=np.isfinite(amplitudes), initial=0)
+                )
+            values = plane[selection]
+            values[~np.isfinite(values)] = 0
+            pixels = _encode_samples(np.abs(values), values, peak)
+            body += np.rint(np.stack(pixels) * 255).astype(np.uint8).tobytes()
+            metadata.update(shape=list(raw.data.shape), indices=selected)
         return Response(
-            points.astype("<f4", copy=False).tobytes(),
+            body,
             media_type="application/octet-stream",
             headers={"X-Trajectory": json.dumps(metadata)},
         )
