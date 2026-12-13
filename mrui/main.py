@@ -22,7 +22,8 @@ from mrui.algorithms import ALGORITHMS, params_adapter
 from mrui.algorithms.base import (
     DensityCompensationParams,
     DownloadFormat,
-    ReconstructionTask,
+    read_encoding,
+    trajectory,
 )
 from mrui.deps import get_huey, get_settings
 from mrui.job_status import WAITING, JobStatus
@@ -322,6 +323,12 @@ def create_job(
                     target.hardlink_to(original)
                 except OSError:
                     shutil.copyfile(original, target)
+        try:
+            encoding = read_encoding(
+                job_dir / input_filename, params_model.trajectory_calculator
+            )
+        except (ValueError, IndexError, OSError, SyntaxError, TypeError) as exc:
+            raise HTTPException(422, "Cannot read measurement header") from exc
     except Exception as exc:
         delete_job(results_dir=results_dir, inputs_dir=inputs_dir, job_id=job_id)
         if isinstance(exc, FileNotFoundError):
@@ -344,6 +351,7 @@ def create_job(
         available_formats=list(DownloadFormat),
         created_at=datetime.now(tz=timezone.utc),
         input_filename=input_filename,
+        encoding=encoding,
         input_available=True,
         result_available=False,
         log_messages=[],
@@ -724,12 +732,10 @@ def _load_kdata(job: Job, settings: Settings) -> KData:
         _cached_input[2].cancel()
         _cached_input = None
 
-    task = ReconstructionTask(path, Path(settings.results_dir) / f"{job.id}.h5")
     try:
-        trajectory = job.params.trajectory_calculator.resolve(
-            task=task, pulseq_filename=job.params.pulseq_filename
-        )
-        raw = KData.from_file(path, trajectory=trajectory)
+        encoding = job.encoding or read_encoding(path, job.params.trajectory_calculator)
+        calculator = trajectory(path, encoding.trajectory, job.params.pulseq_filename)
+        raw = KData.from_file(path, trajectory=calculator)
     except Exception as exc:
         raise HTTPException(422, "Cannot read input data or trajectory") from exc
 
@@ -956,8 +962,12 @@ def download_job_script(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Download a standalone MRtwo reconstruction script."""
+    job = _load_job(job_id, settings)
+    encoding = job.encoding or read_encoding(
+        _input_path(job, settings, job.input_filename), job.params.trajectory_calculator
+    )
     return Response(
-        reconstruction_script(_load_job(job_id, settings)),
+        reconstruction_script(job, encoding),
         media_type="text/x-python",
         headers={"Content-Disposition": 'attachment; filename="reconstruct.py"'},
     )

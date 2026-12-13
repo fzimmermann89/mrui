@@ -337,11 +337,6 @@ export interface components {
         CreateJobResponse: {
             job: components["schemas"]["Job"];
         };
-        /**
-         * CsmAlgorithm
-         * @enum {string}
-         */
-        CsmAlgorithm: "walsh" | "inati" | "espirit" | "none";
         /** DirectReconstructionParams */
         DirectReconstructionParams: {
             /**
@@ -372,15 +367,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Density compensation
              * @default voronoi
@@ -399,6 +396,16 @@ export interface components {
          * @enum {string}
          */
         DownloadFormat: "npy" | "nii" | "h5" | "dicom";
+        /** Encoding */
+        Encoding: {
+            /** Trajectory */
+            trajectory: string;
+            /**
+             * Embedded Calibration
+             * @default false
+             */
+            embedded_calibration: boolean;
+        };
         /** GrappaParams */
         GrappaParams: {
             /**
@@ -429,15 +436,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Kernel radius
              * @description A radius of 2 uses 5 samples per axis.
@@ -483,6 +492,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            encoding?: components["schemas"]["Encoding"] | null;
             /** Input Filename */
             input_filename: string;
             /**
@@ -576,15 +586,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Density compensation
              * @default voronoi
@@ -639,15 +651,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * ADMM iterations
              * @default 3
@@ -690,15 +704,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
              * @default 0.005
@@ -715,11 +731,6 @@ export interface components {
              */
             second_order_ratio: number;
         };
-        /**
-         * TrajectoryCalculator
-         * @enum {string}
-         */
-        TrajectoryCalculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
         /** TvParams */
         TvParams: {
             /**
@@ -750,15 +761,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
              * @default 0.005
@@ -813,15 +826,17 @@ export interface components {
             /**
              * Trajectory
              * @default auto
+             * @enum {string}
              */
-            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
             /** Pulseq Filename */
             pulseq_filename?: string | null;
             /**
              * Coil sensitivity maps
              * @default walsh
+             * @enum {string}
              */
-            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
              * Regularization
              * @default 0.005

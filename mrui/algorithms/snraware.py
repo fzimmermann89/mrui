@@ -15,7 +15,7 @@ from pydantic import Field
 from mrui.algorithms.base import (
     AlgorithmParamsBase,
     ReconstructionAlgorithm,
-    ReconstructionTask,
+    ReconstructionContext,
 )
 from mrui.algorithms.iterative import encoding, image_scale
 
@@ -104,11 +104,14 @@ class SnrAwareAlgorithm(ReconstructionAlgorithm[SnrAwareParams]):
 
     @torch.no_grad()
     def run(
-        self, task: ReconstructionTask, kdata: KData, params: SnrAwareParams
+        self,
+        kdata: KData,
+        params: SnrAwareParams,
+        context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
         model = load_snraware().to(kdata.data.device)
 
-        op = encoding(task, kdata, params.csm_algorithm)
+        op = encoding(context, kdata, params.csm_algorithm)
         (rhs,) = op.H(kdata.data)
         rho = 0.1
         system = op.gram + rho
@@ -117,7 +120,7 @@ class SnrAwareAlgorithm(ReconstructionAlgorithm[SnrAwareParams]):
         sigma = image_scale(x) * (params.noise_percent / 100)
         u = torch.zeros_like(x)
         for iteration in range(1, params.iterations + 1):
-            task.progress("ADMM", iteration)
+            context.progress("ADMM", iteration)
             z = denoise(model, x + u, sigma)
             (x,) = cg(
                 system,

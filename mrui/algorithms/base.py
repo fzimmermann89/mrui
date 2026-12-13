@@ -1,12 +1,12 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Callable, Generic, Literal, Self, TypeVar
 from xml.etree import ElementTree
 
 import h5py
+import torch
 from mr2.data import CsmData, DcfData, IData, KData
 from mr2.data.acq_filters import is_coil_calibration_acquisition
 from mr2.data.traj_calculators import (
@@ -29,60 +29,45 @@ class DownloadFormat(str, Enum):
     DICOM = "dicom"
 
 
-def _encoding_field(path: Path, field: str) -> str | None:
-    # MRtwo reads the last measurement by default.
+@dataclass(frozen=True)
+class Encoding:
+    """ISMRMRD choices that must be known before MRtwo loads the acquisitions."""
+
+    trajectory: str
+    embedded_calibration: bool = False
+
+
+def read_encoding(path: Path, trajectory: str) -> Encoding:
+    """Read the first encoding of the last measurement, as KData.from_file does."""
     if not h5py.is_hdf5(path):
-        return None
+        return Encoding("ismrmrd" if trajectory == "auto" else trajectory)
     with h5py.File(path) as file:
-        xml = file.get(f"{list(file)[-1]}/xml")
+        if "class_name" in file.attrs and "py_module" in file.attrs:
+            return Encoding("mr2")
+        xml = file.get(f"{list(file)[-1]}/xml") if len(file) else None
         if not isinstance(xml, h5py.Dataset):
-            return None
-        header = ElementTree.fromstring(xml[0])
-        return header.findtext("{*}encoding/" + field)
+            raise ValueError("Missing ISMRMRD header")
+        encoding = ElementTree.fromstring(xml[0]).find("{*}encoding")
+    if encoding is None:
+        raise ValueError("Missing ISMRMRD encoding")
+    if trajectory == "auto":
+        trajectory = (
+            "cartesian"
+            if encoding.findtext("{*}trajectory") == "cartesian"
+            else "ismrmrd"
+        )
+    embedded = encoding.findtext("{*}parallelImaging/{*}calibrationMode") == "embedded"
+    return Encoding(trajectory, embedded)
 
 
-class TrajectoryCalculator(str, Enum):
-    AUTO = "auto"
-    ISMRMRD = "ismrmrd"
-    CARTESIAN = "cartesian"
-    PYPULSEQ = "pypulseq"
-
-    def resolve(
-        self, *, task: "ReconstructionTask", pulseq_filename: str | None
-    ) -> KTrajectoryCalculator | KTrajectoryIsmrmrd:
-        match self:
-            case TrajectoryCalculator.AUTO:
-                if _encoding_field(task.input_path, "{*}trajectory") == "cartesian":
-                    return KTrajectoryCartesian()
-                return KTrajectoryIsmrmrd()
-            case TrajectoryCalculator.ISMRMRD:
-                return KTrajectoryIsmrmrd()
-            case TrajectoryCalculator.CARTESIAN:
-                return KTrajectoryCartesian()
-            case TrajectoryCalculator.PYPULSEQ:
-                if not pulseq_filename:
-                    raise ValueError(
-                        "pulseq_filename must be provided for pypulseq trajectory"
-                    )
-                return KTrajectoryPulseq(task.input_path.with_name(pulseq_filename))
-
-
-class CsmAlgorithm(str, Enum):
-    WALSH = "walsh"
-    INATI = "inati"
-    ESPIRIT = "espirit"
-    NONE = "none"
-
-    def resolve(self, kdata: KData) -> Callable | CsmData | None:
-        match self:
-            case CsmAlgorithm.WALSH:
-                return CsmData.from_idata_walsh
-            case CsmAlgorithm.INATI:
-                return CsmData.from_idata_inati
-            case CsmAlgorithm.ESPIRIT:
-                return CsmData.from_kdata_espirit(kdata)
-            case CsmAlgorithm.NONE:
-                return None
+def coil_sensitivities(method: str, kdata: KData) -> Callable | CsmData | None:
+    if method == "espirit":
+        return CsmData.from_kdata_espirit(kdata)
+    return {
+        "walsh": CsmData.from_idata_walsh,
+        "inati": CsmData.from_idata_inati,
+        "none": None,
+    }[method]
 
 
 class AlgorithmParamsBase(BaseModel, frozen=True):
@@ -101,21 +86,19 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
         title="Compressed coils",
         description="Set to 0 to keep all coils.",
     )
-    trajectory_calculator: TrajectoryCalculator = Field(
-        default=TrajectoryCalculator.AUTO,
+    trajectory_calculator: Literal["auto", "ismrmrd", "cartesian", "pypulseq"] = Field(
+        default="auto",
         title="Trajectory",
     )
     pulseq_filename: str | None = None
-    csm_algorithm: CsmAlgorithm = Field(
-        default=CsmAlgorithm.WALSH,
+    csm_algorithm: Literal["walsh", "inati", "espirit", "none"] = Field(
+        default="walsh",
         title="Coil sensitivity maps",
     )
 
     @model_validator(mode="after")
     def validate_uploads(self) -> Self:
-        if (self.trajectory_calculator == TrajectoryCalculator.PYPULSEQ) != bool(
-            self.pulseq_filename
-        ):
+        if (self.trajectory_calculator == "pypulseq") != bool(self.pulseq_filename):
             raise ValueError("Provide a Pulseq file only for a PyPulseq trajectory")
         if (self.prewhitening == "upload") != bool(self.noise_filename):
             raise ValueError("Select uploaded noise and provide a noise file together")
@@ -128,42 +111,51 @@ class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     )
     dcf_iterations: int = Field(default=10, ge=1, title="Pipe–Menon iterations")
 
-    def density_weights(self, kdata: KData) -> DcfData:
-        if self.dcf == "pipe":
-            return DcfData.from_traj_pipe(
-                kdata.traj, kdata.header.encoding_matrix, self.dcf_iterations
-            )
-        return DcfData.from_traj_voronoi(kdata.traj)
+
+def density_weights(kdata: KData, params: DensityCompensationParams) -> DcfData:
+    if params.dcf == "pipe":
+        return DcfData.from_traj_pipe(
+            kdata.traj, kdata.header.encoding_matrix, params.dcf_iterations
+        )
+    return DcfData.from_traj_voronoi(kdata.traj)
 
 
 @dataclass(frozen=True, slots=True)
-class ReconstructionTask:
-    """Inputs required to run a reconstruction algorithm."""
+class ReconstructionContext:
+    """Optional calibration lines and progress reporting for an in-memory run."""
 
-    input_path: Path
-    output_path: Path
     calibration: KData | None = None
     progress: Callable[[str, int | None], None] = lambda stage, iteration: None
 
 
-@dataclass(frozen=True, slots=True)
-class ReconstructionResult:
-    """Result metadata from a reconstruction run."""
-
-    result_shape: tuple[int, ...]
-    output_path: Path
+def trajectory(
+    input_path: Path, name: str, pulseq_filename: str | None
+) -> KTrajectoryCalculator | KTrajectoryIsmrmrd | None:
+    if name == "mr2":
+        return None
+    if name == "pypulseq" and pulseq_filename:
+        return KTrajectoryPulseq(input_path.with_name(Path(pulseq_filename).name))
+    if name == "cartesian":
+        return KTrajectoryCartesian()
+    if name == "ismrmrd":
+        return KTrajectoryIsmrmrd()
+    raise ValueError(f"Invalid trajectory or missing sequence: {name}")
 
 
 ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
 
 
 def _separate_slice_stacks(image: IData) -> IData:
-    """Expose repeated 2D stacks without sorting or guessing missing frames."""
+    """Restore (frame, slice) for complete 2D stacks acquired in the same order."""
     if len(image.shape) != 5 or image.shape[-3] != 1:
         return image
     slices = image.header.idx.slice.flatten()
     count = slices.unique().numel()
-    if not 1 < count < image.shape[0] or slices.numel() % count:
+    if (
+        slices.numel() != image.shape[0]
+        or not 1 < count < slices.numel()
+        or slices.numel() % count
+    ):
         return image
     stacks = slices.reshape(-1, count)
     if (stacks != stacks[0]).any():
@@ -179,6 +171,54 @@ def _separate_slice_stacks(image: IData) -> IData:
     return image.rearrange("(b s) c z y x -> b s c z y x", s=count)
 
 
+def reconstruct(
+    input_path: Path,
+    params: ParamsT,
+    run: Callable[[KData, ParamsT, ReconstructionContext], IData],
+    *,
+    encoding: Encoding,
+    needs_calibration: bool = False,
+    progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
+) -> IData:
+    """Load and prepare one measurement, then run the selected solver."""
+    progress("Loading data", None)
+    calculator = trajectory(input_path, encoding.trajectory, params.pulseq_filename)
+    kdata = KData.from_file(input_path, trajectory=calculator)
+    calibration = None
+    if encoding.embedded_calibration and (
+        params.csm_algorithm == "espirit" or needs_calibration
+    ):
+        progress("Loading calibration", None)
+        calibration = KData.from_file(
+            input_path,
+            trajectory=calculator,
+            acquisition_filter_criterion=is_coil_calibration_acquisition,
+        )
+    progress("Preprocessing", None)
+    noise = None
+    if params.prewhitening == "embedded":
+        noise = load_noise(input_path)
+    elif params.noise_filename:
+        noise = load_noise(input_path.with_name(Path(params.noise_filename).name))
+    kdata, calibration = preprocess(
+        kdata,
+        calibration,
+        noise=noise,
+        compressed_coils=params.compressed_coils,
+        device=params.device,
+    )
+    progress("Reconstructing", None)
+    context = ReconstructionContext(calibration, progress)
+    # Repeat randomized norm estimates without changing the caller's RNG state.
+    devices = [kdata.data.device] if kdata.data.is_cuda else []
+    with torch.random.fork_rng(devices=devices):
+        torch.default_generator.manual_seed(0)
+        if kdata.data.is_cuda:
+            torch.cuda.manual_seed(0)
+        image = run(kdata, params, context)
+    return _separate_slice_stacks(image.cpu())
+
+
 class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     needs_calibration = False
     name: str
@@ -190,58 +230,30 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
         return self.params_model.model_validate({}).algorithm
 
     def __call__(
-        self, task: ReconstructionTask, params: AlgorithmParamsBase
-    ) -> ReconstructionResult:
+        self,
+        input_path: Path,
+        params: AlgorithmParamsBase,
+        *,
+        encoding: Encoding | None = None,
+        progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
+    ) -> IData:
         if not isinstance(params, self.params_model):
             raise TypeError(f"{self.id} expects {self.params_model.__name__}")
-        return self.reconstruct(task, params)
-
-    def reconstruct(
-        self, task: ReconstructionTask, params: ParamsT
-    ) -> ReconstructionResult:
-        task.progress("Loading data", None)
-        trajectory = params.trajectory_calculator.resolve(
-            task=task, pulseq_filename=params.pulseq_filename
+        return reconstruct(
+            input_path,
+            params,
+            self.run,
+            encoding=encoding
+            or read_encoding(input_path, params.trajectory_calculator),
+            needs_calibration=self.needs_calibration,
+            progress=progress,
         )
-        kdata = KData.from_file(task.input_path, trajectory=trajectory)
-        calibration = task.calibration
-        # Keep calibration-only lines out of the measured image data.
-        if (
-            params.csm_algorithm == CsmAlgorithm.ESPIRIT or self.needs_calibration
-        ) and (
-            _encoding_field(task.input_path, "{*}parallelImaging/{*}calibrationMode")
-            == "embedded"
-        ):
-            task.progress("Loading calibration", None)
-            calibration = KData.from_file(
-                task.input_path,
-                trajectory=trajectory,
-                acquisition_filter_criterion=is_coil_calibration_acquisition,
-            )
-        task.progress("Preprocessing", None)
-        noise = None
-        if params.prewhitening == "embedded":
-            noise = load_noise(task.input_path)
-        elif params.noise_filename:
-            noise = load_noise(task.input_path.with_name(params.noise_filename))
-        kdata, calibration = preprocess(
-            kdata,
-            calibration,
-            noise=noise,
-            compressed_coils=params.compressed_coils,
-            device=params.device,
-        )
-        task = replace(task, calibration=calibration)
-        task.progress("Reconstructing", None)
-        idata = _separate_slice_stacks(self.run(task, kdata, params).cpu())
-        task.progress("Saving result", None)
-        task.output_path.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=task.output_path.parent) as directory:
-            temporary = Path(directory) / "result.h5"
-            idata.save_as_mr2(temporary)
-            temporary.replace(task.output_path)
-        return ReconstructionResult(tuple(idata.shape), task.output_path)
 
     @abstractmethod
-    def run(self, task: ReconstructionTask, kdata: KData, params: ParamsT) -> IData:
-        """Reconstruct already loaded k-space without reading or writing files."""
+    def run(
+        self,
+        kdata: KData,
+        params: ParamsT,
+        context: ReconstructionContext = ReconstructionContext(),
+    ) -> IData:
+        """Reconstruct prepared k-space in memory."""

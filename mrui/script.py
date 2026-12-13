@@ -2,90 +2,114 @@
 
 import ast
 import sys
-from enum import Enum
+import tokenize
 from importlib.metadata import version
-from inspect import getsource
+from inspect import getsource, isfunction
+from io import StringIO
 
-from mrui.algorithms import base, get_algorithm, iterative, preprocessing
+from mrui.algorithms import base, get_algorithm, preprocessing
 from mrui.models import Job
 
 
-def _settings(job: Job) -> str:
+def _settings(job: Job, encoding: base.Encoding) -> str:
+    values = job.params.model_dump(mode="json", exclude={"algorithm"})
+    values["trajectory_calculator"] = encoding.trajectory
+    values["embedded_calibration"] = encoding.embedded_calibration
     fields = [
         "@dataclass",
         "class Settings:",
         f"    input_filename: str = {job.input_filename!r}",
     ]
-    for key in type(job.params).model_fields:
-        value = getattr(job.params, key)
-        if isinstance(value, Enum):
-            kind = type(value).__name__
-            default = f"{kind}.{value.name}"
-        else:
-            kind = "str | None" if value is None else type(value).__name__
-            default = repr(value)
-        fields.append(f"    {key}: {kind} = {default}")
-    if isinstance(job.params, base.DensityCompensationParams):
-        fields.append("\n" + getsource(base.DensityCompensationParams.density_weights))
+    for key, value in values.items():
+        kind = "str | None" if value is None else type(value).__name__
+        fields.append(f"    {key}: {kind} = {value!r}")
     return "\n".join(fields)
 
 
-def reconstruction_script(job: Job) -> str:
+def _definitions(source: str, nodes: list[ast.stmt]):
+    """Copy functions and constants with their original decorators and comments."""
+    lines = source.splitlines()
+    for node in nodes:
+        if isinstance(node, ast.FunctionDef):
+            start = node.decorator_list[0] if node.decorator_list else node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+            if isinstance(target, ast.Name) and not target.id.isupper():
+                continue
+            start = node
+        else:
+            continue
+        yield "\n".join(lines[start.lineno - 1 : node.end_lineno])
+
+
+def reconstruction_script(job: Job, encoding: base.Encoding) -> str:
     algorithm = get_algorithm(job.algorithm)
-    solver = sys.modules[type(algorithm).__module__]
-    sections = [
-        getsource(base._encoding_field),
-        getsource(base.ReconstructionTask),
-        getsource(base.ReconstructionResult),
-        getsource(base._separate_slice_stacks),
-    ]
-    # Keep module helpers and constants verbatim, omitting API models and other solvers.
+    cls = type(algorithm)
+    solver = sys.modules[cls.__module__]
+    sections = [getsource(base.ReconstructionContext)]
+    helpers = []
+    # Include numerical helpers imported by the solver, one module deep.
+    modules = {base, preprocessing, solver}
+    for obj in vars(solver).values():
+        if isfunction(obj) and obj.__module__.startswith("mrui.algorithms."):
+            modules.add(sys.modules[obj.__module__])
+
     imports: list[ast.Import | ast.ImportFrom] = []
-    modules = [base, preprocessing]
-    if hasattr(solver, "encoding"):
-        modules.append(iterative)
-    modules.append(solver)
-    for module in modules:
+    for module in sorted(modules, key=lambda m: m.__name__):
         source = getsource(module)
-        for node in ast.parse(source).body:
-            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
+        nodes = ast.parse(source).body
+        if module is not base:
+            helpers.extend(_definitions(source, nodes))
+            for obj in vars(module).values():
+                if isfunction(obj) and obj.__module__ == base.__name__:
+                    helpers.append(getsource(obj))
+        for node in nodes:
+            if isinstance(node, ast.ClassDef) and node.name == cls.__name__:
+                methods = "\n\n".join(_definitions(source, node.body))
+                sections.append(f"class {cls.__name__}:\n{methods}")
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
                 "mrui."
             ):
                 continue
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
                 imports.append(node)
-            elif module is not base and isinstance(node, ast.FunctionDef):
-                sections.append(getsource(getattr(module, node.name)))
-            elif module is solver and isinstance(node, ast.Assign):
-                sections.append(ast.unparse(node))
 
-    sections.append(
-        f"class Reconstruction:\n    needs_calibration = {algorithm.needs_calibration}\n\n"
-        + getsource(algorithm.run)
-        + "\n"
-        + getsource(algorithm.reconstruct)
+    sections.extend(dict.fromkeys(helpers))
+    sections.extend(
+        [
+            getsource(base.Encoding),
+            getsource(base.trajectory),
+            getsource(base._separate_slice_stacks),
+            getsource(base.reconstruct),
+        ]
     )
-    sections.append("""if __name__ == "__main__":
+    sections.append(f"""if __name__ == "__main__":
     settings = Settings()
     directory = Path(__file__).resolve().parent
     output = directory / "reconstruction.h5"
     if output.exists():
         raise FileExistsError(output)
-    task = ReconstructionTask(
-        input_path=directory / settings.input_filename,
-        output_path=output,
+    image = reconstruct(
+        directory / settings.input_filename,
+        settings,
+        {cls.__name__}().run,
+        encoding=Encoding(settings.trajectory_calculator, settings.embedded_calibration),
+        needs_calibration={algorithm.needs_calibration},
     )
-    Reconstruction().reconstruct(task, settings)""")
-    settings = [
-        getsource(base.TrajectoryCalculator),
-        getsource(base.CsmAlgorithm),
-        _settings(job),
-    ]
-    body = "\n".join(settings + sections)
+    image.save_as_mr2(output)""")
+
+    # Rename parameter types without changing comments, literals or uploaded names.
+    body = "\n\n\n".join(section.rstrip() for section in sections)
+    models = type(job.params).__mro__
+    types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
+    types.add("ParamsT")
+    body = tokenize.untokenize(
+        token._replace(string="Settings")
+        if token.type == tokenize.NAME and token.string in types
+        else token
+        for token in tokenize.generate_tokens(StringIO(body).readline)
+    )
     used = {node.id for node in ast.walk(ast.parse(body)) if isinstance(node, ast.Name)}
-    # The worker annotates the same settings with both base and concrete types.
-    aliases = [cls.__name__ for cls in type(job.params).__mro__ if cls.__name__ in used]
-    settings.append(" = ".join(["ParamsT", *aliases, "Settings"]))
     lines = []
     for node in imports:
         node.names = [name for name in node.names if (name.asname or name.name) in used]
@@ -103,5 +127,8 @@ from __future__ import annotations
 {"\n".join(lines)}
 
 
-{"\n\n\n".join(section.rstrip() for section in settings + sections)}
+{_settings(job, encoding)}
+
+
+{body}
 '''
