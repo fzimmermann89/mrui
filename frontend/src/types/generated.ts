@@ -228,7 +228,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
         };
@@ -297,6 +297,37 @@ export interface components {
          * @enum {string}
          */
         DownloadFormat: "npy" | "nii" | "h5" | "dicom";
+        /** GrappaParams */
+        GrappaParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "grappa";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Kernel radius
+             * @description A radius of 2 uses 5 samples per axis.
+             * @default 2
+             */
+            kernel_radius: number;
+            /**
+             * Regularization
+             * @default 0.01
+             */
+            regularization: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -320,7 +351,7 @@ export interface components {
             /** Algorithm */
             algorithm: string;
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /** Available Formats */
@@ -419,6 +450,72 @@ export interface components {
              */
             iterations: number;
         };
+        /** SnrAwareParams */
+        SnrAwareParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "snraware";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * ADMM iterations
+             * @default 3
+             */
+            iterations: number;
+            /**
+             * Noise level (%)
+             * @description Relative to the 99th percentile of the initial image magnitude.
+             * @default 2
+             */
+            noise_percent: number;
+        };
+        /** TgvParams */
+        TgvParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "tgv";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Regularization
+             * @default 0.005
+             */
+            regularization: number;
+            /**
+             * Iterations
+             * @default 60
+             */
+            iterations: number;
+            /**
+             * Second-order weight ratio
+             * @default 2
+             */
+            second_order_ratio: number;
+        };
         /**
          * TrajectoryCalculator
          * @enum {string}
@@ -436,6 +533,36 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WaveletParams */
+        WaveletParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "wavelet";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Regularization
+             * @default 0.005
+             */
+            regularization: number;
+            /**
+             * Iterations
+             * @default 60
+             */
+            iterations: number;
         };
         /** WindowStatsResponse */
         WindowStatsResponse: {

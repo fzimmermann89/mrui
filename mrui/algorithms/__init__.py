@@ -6,11 +6,18 @@ from pydantic import Field, TypeAdapter
 
 from mrui.algorithms.base import AlgorithmParamsBase
 from mrui.algorithms.direct_reconstruction import DirectReconstructionAlgorithm
+from mrui.algorithms.grappa import GrappaAlgorithm
+from mrui.algorithms.regularized import TgvAlgorithm, WaveletAlgorithm
 from mrui.algorithms.sense import SenseAlgorithm
+from mrui.algorithms.snraware import SnrAwareAlgorithm
 
 ALGORITHMS = (
     DirectReconstructionAlgorithm(),
     SenseAlgorithm(),
+    WaveletAlgorithm(),
+    GrappaAlgorithm(),
+    TgvAlgorithm(),
+    SnrAwareAlgorithm(),
 )
 _BY_ID = {algorithm.id: algorithm for algorithm in ALGORITHMS}
 

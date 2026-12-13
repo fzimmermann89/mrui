@@ -48,8 +48,42 @@ The worker picks it up, runs the reconstruction, writes an H5 file, and updates 
 
 Direct and iterative SENSE use MRtwo's built-in reconstructions. All methods
 support Walsh, Inati and ESPIRiT sensitivity estimation or separate coil images.
-ESPIRiT uses central calibration data. For ISMRMRD HDF5 measurements
+ESPIRiT and GRAPPA use central calibration data. For ISMRMRD HDF5 measurements
 marked as embedded calibration, MRui reads calibration lines separately.
+
+- **Wavelet** uses a Daubechies-2 wavelet penalty.
+- **TGV** uses second-order total generalized variation. The ratio controls
+  the weight on the symmetrized gradient relative to the first-order term.
+- **GRAPPA** requires Cartesian data with a shared sampling pattern and
+  enough calibration samples for the selected kernel.
+- **Plug-and-play** uses the pretrained SNRAware-small model on each complex
+  image plane and a CG data consistency solve after each denoising step.
+
+Wavelet and TGV use PDHG in 2D for separate slices and in 3D for volumes.
+Their regularization weights and the plug-and-play noise level are relative
+to the 99th percentile of the initial CG image magnitude. The default 2%
+noise level is a starting point, not an estimate from scanner noise data.
+
+### SNRAware-small weights
+
+The worker reads a converted state dictionary from `.weights/snraware_small.pt`
+or `MRUI_SNRAWARE_WEIGHTS`. Weights stay outside Git. To convert a trusted
+official TorchScript checkpoint once, run this from the repository root.
+
+```bash
+uv run python - /path/to/snraware_small.pts <<'PYTHON'
+import sys
+from pathlib import Path
+import torch
+from mr2.nn.nets import SNRAware
+
+source = torch.jit.load(sys.argv[1], map_location="cpu")
+model = SNRAware(variant="small")
+model.load_state_dict(model.convert_state_dict(source.state_dict()))
+Path(".weights").mkdir(exist_ok=True)
+torch.save(model.state_dict(), ".weights/snraware_small.pt")
+PYTHON
+```
 
 ## Reconstruction scripts
 
