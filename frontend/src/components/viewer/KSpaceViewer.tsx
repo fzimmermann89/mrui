@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { IndexControl, ViewerToolbar, WindowControls, type Preset } from "./ViewerControls";
 import { useImageGestures } from "./useImageGestures";
+import { fetchSamples } from "./trajectorySamples";
 import { TrajectoryView } from "./TrajectoryView";
 import type { Point } from "./transform";
 import { usePlaneCanvas } from "./usePlaneCanvas";
@@ -10,7 +11,10 @@ import type { ColormapName } from "./colormaps";
 
 type RenderHeader = (controls?: ReactNode) => ReactNode;
 
-interface Plane {
+type Layout = "readouts" | "samples" | "trajectory";
+type Plane = RawPlane | Awaited<ReturnType<typeof fetchSamples>>;
+
+interface RawPlane {
   shape: number[];
   indices: number[];
   display: Point;
@@ -68,6 +72,7 @@ function decodePlane(plane: Plane, phase: boolean) {
 }
 
 export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHeader: RenderHeader }) {
+  const [layout, setLayout] = useState<Layout>("readouts");
   const [selection, setSelection] = useState<number[]>([]);
   const [requested, setRequested] = useState(selection);
   const [previous, setPrevious] = useState<Plane>();
@@ -77,9 +82,10 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
     return () => clearTimeout(timer);
   }, [selection, requested]);
 
-  const query = useQuery({
-    queryKey: ["kspace", jobId, requested],
-    queryFn: ({ signal }) => fetchPlane(jobId, requested, signal),
+  const samples = layout === "samples";
+  const query = useQuery<Plane>({
+    queryKey: ["kspace", jobId, requested, samples],
+    queryFn: ({ signal }) => (samples ? fetchSamples : fetchPlane)(jobId, requested, signal),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
@@ -94,6 +100,8 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
       {!plane && renderHeader()}
       {plane && (
         <PlaneView
+          layout={layout}
+          setLayout={setLayout}
           renderHeader={renderHeader}
           jobId={jobId}
           plane={plane}
@@ -123,6 +131,8 @@ export function KSpaceViewer({ jobId, renderHeader }: { jobId: string; renderHea
 }
 
 function PlaneView({
+  layout,
+  setLayout,
   renderHeader,
   jobId,
   plane,
@@ -131,6 +141,8 @@ function PlaneView({
   dimmed,
 }: {
   jobId: string;
+  layout: Layout;
+  setLayout: (layout: Layout) => void;
   renderHeader: RenderHeader;
   plane: Plane;
   indices: number[];
@@ -138,8 +150,8 @@ function PlaneView({
   dimmed: boolean;
 }) {
   const [phase, setPhase] = useState(false);
-  const [plot, setPlot] = useState(false);
-  const trajectory = plot && !plane.cartesian;
+  const trajectory = layout === "trajectory" && !plane.cartesian;
+  const samples = "center" in plane ? plane : null;
   const [expanded, setExpanded] = useState(false);
   const [colormap, setColormap] = useState<ColormapName>("gray");
   const [invert, setInvert] = useState(false);
@@ -261,10 +273,15 @@ function PlaneView({
       : phase
         ? `${sample.toFixed(2)} rad`
         : `${sample.toFixed(1)} dB`;
+    if (samples) {
+      const kx = (x - samples.center) / samples.scale;
+      const ky = (samples.center - y) / samples.scale;
+      return `ky ${+ky.toFixed(2)}, kx ${+kx.toFixed(2)}  ${value}`;
+    }
     return `${row}, ${column}  ${value}`;
   }
 
-  const aspect = columns / rows;
+  const aspect = samples ? 1 : columns / rows;
   return (
     <div className={`flex flex-col min-h-0 bg-black ${expanded ? "fixed inset-0 z-50" : "flex-1"}`}>
       {renderHeader(
@@ -277,8 +294,9 @@ function PlaneView({
         >
           <select
             aria-label="K-space component"
+            disabled={trajectory}
             title="Magnitude in dB relative to the plane peak, phase in radians"
-            className="w-24 bg-[var(--color-background)] text-xs py-1"
+            className="w-24 bg-[var(--color-background)] text-xs py-1 disabled:opacity-40"
             value={phase ? "phase" : "magnitude"}
             onChange={(event) => {
               setPhase(event.target.value === "phase");
@@ -288,29 +306,35 @@ function PlaneView({
             <option value="magnitude">Magnitude</option>
             <option value="phase">Phase (rad)</option>
           </select>
-          {controls.map(
-            (control, i) =>
-              control.count > 1 &&
-              !(trajectory && i === coil) && (
-                <div
+          {[coil, coil + 1, ...indices.slice(0, -2).map((_, i) => i)].map(
+            (i) =>
+              controls[i].count > 1 && (
+                <fieldset
                   key={i}
                   data-axis={i}
+                  disabled={trajectory && i === coil}
                   onFocus={() => setAxis(i)}
                   onWheelCapture={() => setAxis(i)}
-                  className={axis === i ? "border-b border-brand" : "border-b border-transparent"}
+                  className={`border-b disabled:opacity-40 disabled:pointer-events-none ${axis === i ? "border-brand" : "border-transparent"}`}
                 >
-                  <IndexControl {...control} />
-                </div>
+                  <IndexControl {...controls[i]} />
+                </fieldset>
               ),
           )}
           {!plane.cartesian && (
-            <button
-              className="rounded px-2 h-7 aria-pressed:bg-brand aria-pressed:text-white"
-              aria-pressed={trajectory}
-              onClick={() => setPlot(!plot)}
+            <select
+              aria-label="K-space layout"
+              className="w-24 bg-[var(--color-background)] text-xs py-1"
+              value={layout}
+              onChange={(event) => {
+                setLayout(event.target.value as Layout);
+                changeZoom(1);
+              }}
             >
-              Trajectory
-            </button>
+              <option value="readouts">Readouts</option>
+              <option value="samples">Samples</option>
+              <option value="trajectory">Trajectory</option>
+            </select>
           )}
         </ViewerToolbar>,
       )}
@@ -339,8 +363,8 @@ function PlaneView({
             tabIndex={0}
             className="block touch-none outline-none"
             style={{
-              width: plane.cartesian ? `min(100cqw, ${100 * aspect}cqh)` : "100cqw",
-              height: plane.cartesian ? `min(100cqh, ${100 / aspect}cqw)` : "100cqh",
+              width: plane.cartesian || samples ? `min(100cqw, ${100 * aspect}cqh)` : "100cqw",
+              height: plane.cartesian || samples ? `min(100cqh, ${100 / aspect}cqw)` : "100cqh",
               transform: `scale(${zoom}) translate(${pan[0] * 100}%, ${pan[1] * 100}%)`,
               imageRendering: smooth ? "auto" : "pixelated",
               opacity: dimmed ? 0.3 : 1,
@@ -349,7 +373,16 @@ function PlaneView({
           />
           <div className="absolute inset-0 pointer-events-none font-mono text-[11px] text-slate-300 [text-shadow:0_1px_3px_black,0_0_3px_black]">
             <span className="absolute bottom-2 left-3">
-              {plane.cartesian ? "ky × kx" : "Readouts × samples"} {rows} × {columns}
+              {samples ? (
+                <>
+                  {samples.projection ? "kx–ky projection" : "kx–ky samples"}
+                  {samples.subsampled && " (subsampled)"}
+                </>
+              ) : (
+                <>
+                  {plane.cartesian ? "ky × kx" : "Readouts × samples"} {rows} × {columns}
+                </>
+              )}
             </span>
             {hover && !dimmed && <span className="absolute top-2 left-3">{sampleLabel(hover)}</span>}
           </div>

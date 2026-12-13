@@ -138,7 +138,10 @@ fails. Scroll to step through the selected dimension. Magnitude is in dB relativ
 to the peak of each plane. Phase is in radians. Hover to inspect a sample.
 
 Cartesian scans with unambiguous grid positions show missing lines as gaps.
-Other scans show readouts by sample index. Choose **Trajectory** to see their
+Other scans show readouts by sample index. Choose **Samples** to place
+measurements at their kx and ky positions. Empty locations stay blank.
+Where samples share a pixel, the strongest magnitude and its phase are shown.
+Choose **Trajectory** to see their
 kx and ky coordinates at equal scale. Hover or scroll to highlight a readout.
 On large planes, each reduced pixel shows the strongest sample in its block
 and the phase of that same sample.
