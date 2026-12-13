@@ -1,6 +1,7 @@
 import { Ban, Trash2 } from "lucide-react";
 import { useAbortJob, useDeleteJob } from "@/api/client";
-import type { Job, JobStatus } from "@/types";
+import type { Job } from "@/types";
+import { isActive, jobStatus } from "./jobStatus";
 
 interface JobListItemProps {
   job: Job;
@@ -8,17 +9,6 @@ interface JobListItemProps {
   isSelected: boolean;
   onSelect: () => void;
 }
-
-const labels: Record<JobStatus, string> = {
-  started: "Running",
-  finished: "Complete",
-  failed: "Failed",
-  stopped: "Stopped",
-  canceled: "Canceled",
-  queued: "Queued",
-  deferred: "Deferred",
-  scheduled: "Scheduled",
-};
 
 function formatTime(date: Date) {
   return date.toDateString() === new Date().toDateString()
@@ -29,10 +19,9 @@ function formatTime(date: Date) {
 export function JobListItem({ job, algorithm, isSelected, onSelect }: JobListItemProps) {
   const abortJob = useAbortJob();
   const deleteJob = useDeleteJob();
-  const active = ["queued", "deferred", "scheduled", "started"].includes(job.status);
+  const active = isActive(job);
   const action = active ? abortJob : deleteJob;
-  const missing = job.status === "finished" && !job.result_available;
-  const status = missing ? "Result missing" : labels[job.status];
+  const problem = job.status === "failed" || (job.status === "finished" && !job.result_available);
   const date = new Date(job.created_at);
 
   return (
@@ -46,20 +35,22 @@ export function JobListItem({ job, algorithm, isSelected, onSelect }: JobListIte
         <span className="block truncate font-medium">{job.name}</span>
         <span className="mt-0.5 flex items-baseline gap-2 text-xs text-[var(--color-muted-foreground)]">
           <span className="truncate">{algorithm}</span>
-          {job.status === "finished" && !missing ? (
+          {job.status === "finished" && job.result_available ? (
             <time className="shrink-0 tabular-nums" dateTime={job.created_at} title={date.toLocaleString()}>
               {formatTime(date)}
             </time>
           ) : (
-            <span className={active ? "text-[var(--color-accent)]" : "text-destructive"}>{status}</span>
+            <span className={active ? "text-[var(--color-accent)]" : problem ? "text-destructive" : ""}>
+              {jobStatus(job)}
+            </span>
           )}
         </span>
       </button>
       <button
         type="button"
-        title={active ? "Abort" : "Delete"}
-        aria-label={`${active ? "Abort" : "Delete"} ${job.name}`}
-        disabled={action.isPending}
+        title={active ? "Cancel" : "Delete"}
+        aria-label={`${active ? "Cancel" : "Delete"} ${job.name}`}
+        disabled={action.isPending || (active && job.cancel_requested)}
         onClick={() => action.mutate(job.id)}
         className="mr-1 p-2 text-[var(--color-muted-foreground)] hover:text-destructive [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       >

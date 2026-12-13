@@ -93,7 +93,8 @@ class SnrAwareAlgorithm(ReconstructionAlgorithm[SnrAwareParams]):
         (x,) = cg(system, rhs, max_iterations=30, tolerance=1e-6)
         sigma = image_scale(x) * (params.noise_percent / 100)
         u = torch.zeros_like(x)
-        for _ in range(params.iterations):
+        for iteration in range(1, params.iterations + 1):
+            task.progress("ADMM", iteration)
             z = denoise(model, x + u, sigma)
             (x,) = cg(
                 system,

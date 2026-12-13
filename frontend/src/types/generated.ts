@@ -437,6 +437,10 @@ export interface components {
              * @default false
              */
             cancel_requested: boolean;
+            /** Stage */
+            stage?: string | null;
+            /** Iteration */
+            iteration?: number | null;
         };
         /**
          * JobStatus

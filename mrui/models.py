@@ -55,6 +55,8 @@ class Job(BaseModel):
     error: str | None = None
     queue_task_id: str | None = None
     cancel_requested: bool = False
+    stage: str | None = None
+    iteration: int | None = None
 
 
 class JobsListResponse(BaseModel):

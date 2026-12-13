@@ -148,6 +148,7 @@ class ReconstructionTask:
     input_path: Path
     output_path: Path
     calibration: KData | None = None
+    progress: Callable[[str, int | None], None] = lambda stage, iteration: None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +199,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     ) -> ReconstructionResult:
         if not isinstance(params, self.params_model):
             raise TypeError(f"{self.id} expects {self.params_model.__name__}")
+        task.progress("Loading data", None)
         trajectory = params.trajectory_calculator.resolve(
             task=task, pulseq_filename=params.pulseq_filename
         )
@@ -210,11 +212,13 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             _encoding_field(task.input_path, "{*}parallelImaging/{*}calibrationMode")
             == "embedded"
         ):
+            task.progress("Loading calibration", None)
             calibration = KData.from_file(
                 task.input_path,
                 trajectory=trajectory,
                 acquisition_filter_criterion=is_coil_calibration_acquisition,
             )
+        task.progress("Preprocessing", None)
         noise = None
         if params.prewhitening == "embedded":
             noise = load_noise(task.input_path)
@@ -231,7 +235,9 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             device=params.device,
         )
         task = replace(task, calibration=calibration)
+        task.progress("Reconstructing", None)
         idata = _separate_slice_stacks(self.run(task, kdata, params).cpu())
+        task.progress("Saving result", None)
         task.output_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory(dir=task.output_path.parent) as directory:
             temporary = Path(directory) / "result.h5"

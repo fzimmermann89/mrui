@@ -76,6 +76,9 @@ class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
             operator=op % wavelet,
             initial_values=(image,),
             max_iterations=params.iterations,
+            callback=lambda status: task.progress(
+                "PDHG", status["iteration_number"] + 1
+            ),
         )
         return IData.from_tensor_and_kheader(result, kdata.header)
 
@@ -95,6 +98,9 @@ class TvAlgorithm(ReconstructionAlgorithm[TvParams]):
             operator=op % FiniteDifferenceOp(dims),
             initial_values=(image,),
             max_iterations=params.iterations,
+            callback=lambda status: task.progress(
+                "PDHG", status["iteration_number"] + 1
+            ),
         )
         return IData.from_tensor_and_kheader(result, kdata.header)
 
@@ -130,5 +136,8 @@ class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
             operator=operator,
             initial_values=(image, torch.zeros_like(gradient(image)[0])),
             max_iterations=params.iterations,
+            callback=lambda status: task.progress(
+                "PDHG", status["iteration_number"] + 1
+            ),
         )
         return IData.from_tensor_and_kheader(result, kdata.header)
