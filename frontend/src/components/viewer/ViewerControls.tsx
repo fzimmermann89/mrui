@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useWheelStep } from "./useWheelStep";
-import { ChevronLeft, ChevronRight, Contrast } from "lucide-react";
+import { ChevronLeft, ChevronRight, Contrast, Maximize, Minimize, ZoomIn, ZoomOut } from "lucide-react";
 import { getColormapLut, getColormapNames, type ColormapName } from "./colormaps";
 
 export interface Navigation {
@@ -86,6 +86,33 @@ export function IndexControl({ label, count, index, onChange }: Navigation) {
   );
 }
 
+function ZoomControls({ zoom, setZoom }: { zoom: number; setZoom: (zoom: number) => void }) {
+  const button = "inline-flex items-center px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30";
+  return (
+    <>
+      <button
+        className={button}
+        title="Zoom out"
+        disabled={zoom === 1}
+        onClick={() => setZoom(Math.max(1, zoom / 1.5))}
+      >
+        <ZoomOut size={15} />
+      </button>
+      <button className={`${button} w-16 justify-center tabular-nums`} title="Fit image" onClick={() => setZoom(1)}>
+        {zoom === 1 ? "Fit" : `${+zoom.toFixed(2)}×`}
+      </button>
+      <button
+        className={button}
+        title="Zoom in"
+        disabled={zoom >= 16}
+        onClick={() => setZoom(Math.min(16, zoom * 1.5))}
+      >
+        <ZoomIn size={15} />
+      </button>
+    </>
+  );
+}
+
 function WindowLimit({
   label,
   value,
@@ -109,7 +136,7 @@ export type Preset = "auto" | "full" | "robust" | "zero";
 
 interface WindowProps {
   range: [number, number];
-  stats?: import("@/api/client").WindowStats;
+  stats?: Pick<import("@/api/client").WindowStats, "extent" | "histogram">;
   colormap: ColormapName;
   invert: boolean;
   preset: Preset | "manual";
@@ -118,6 +145,7 @@ interface WindowProps {
   onPreset: (preset: Preset) => void;
   onInvert: () => void;
   magnitude: boolean;
+  unit?: string;
   smooth: boolean;
   onSmooth: () => void;
 }
@@ -133,6 +161,7 @@ export function WindowControls({
   onPreset,
   onInvert,
   magnitude,
+  unit,
   smooth,
   onSmooth,
 }: WindowProps) {
@@ -180,6 +209,7 @@ export function WindowControls({
             <option key={name}>{name}</option>
           ))}
         </select>
+
         <WindowLimit
           label="Window maximum"
           value={high}
@@ -213,6 +243,7 @@ export function WindowControls({
             if (max > min) onChange([min, max]);
           }}
         >
+          {unit && <span className="absolute right-0 bottom-1 z-10 text-[11px] text-slate-300">{unit}</span>}
           <svg
             aria-hidden="true"
             className="absolute left-4 w-12 fill-slate-500/75"
@@ -277,6 +308,37 @@ export function WindowControls({
           onClick={onSmooth}
         >
           Smooth
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface ToolbarProps {
+  children: ReactNode;
+  zoom: number;
+  setZoom: (zoom: number) => void;
+  expanded: boolean;
+  onExpand: () => void;
+  help?: ReactNode;
+  hideZoom?: boolean;
+}
+
+export function ViewerToolbar({ children, zoom, setZoom, expanded, onExpand, help, hideZoom }: ToolbarProps) {
+  return (
+    <div className="viewer-toolbar flex items-center min-w-0 flex-1 text-[var(--color-foreground)]">
+      <div className="flex flex-1 min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
+        {children}
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {help}
+        {!hideZoom && <ZoomControls zoom={zoom} setZoom={setZoom} />}
+        <button
+          className="px-2.5 h-7 rounded hover:bg-[var(--color-muted)]"
+          title={expanded ? "Exit full view (Esc)" : "Expand viewer"}
+          onClick={onExpand}
+        >
+          {expanded ? <Minimize size={15} /> : <Maximize size={15} />}
         </button>
       </div>
     </div>

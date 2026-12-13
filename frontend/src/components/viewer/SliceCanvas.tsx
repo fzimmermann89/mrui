@@ -1,9 +1,9 @@
-import { useLayoutEffect } from "react";
+import { usePlaneCanvas } from "./usePlaneCanvas";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { fetchSlice, type Display } from "@/api/client";
 import type { Orientation } from "@/types";
-import { getColormapLut, type ColormapName } from "./colormaps";
+import type { ColormapName } from "./colormaps";
 import type { Point } from "./transform";
 import { useImageGestures } from "./useImageGestures";
 import { IndexControl, type Navigation } from "./ViewerControls";
@@ -92,20 +92,7 @@ export function SliceCanvas({
     onPick: (xy) => onPosition(point(xy)),
   });
 
-  useLayoutEffect(() => {
-    const context = canvas.current?.getContext("2d");
-    if (!context || !image || image.length !== width * height) return;
-    const frame = context.createImageData(width, height);
-    const pixels = new Uint32Array(frame.data.buffer);
-    const colors = new Uint32Array(getColormapLut(colormap).buffer);
-    const scale = 255 / (high - low);
-    for (let i = 0; i < image.length; i++) {
-      if (!Number.isFinite(image[i])) continue;
-      const level = Math.round((image[i] - low) * scale);
-      pixels[i] = colors[Math.max(0, Math.min(255, invert ? 255 - level : level))];
-    }
-    context.putImageData(frame, 0, 0);
-  }, [canvas, image, width, height, colormap, low, high, invert]);
+  usePlaneCanvas(canvas, image, width, height, [low, high], colormap, invert);
 
   function point([x, y]: [number, number]) {
     const voxel = [...position];

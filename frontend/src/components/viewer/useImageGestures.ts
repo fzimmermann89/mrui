@@ -26,7 +26,7 @@ interface Options {
   onZoom: (zoom: number) => void;
   range: Point;
   onWindow: (range: Point) => void;
-  onPick: (point: Point) => void;
+  onPick?: (point: Point) => void;
   space: boolean;
 }
 
@@ -83,7 +83,7 @@ export function useImageGestures({
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
     const action =
-      e.button === 2 ? "zoom" : e.button === 1 || space ? "pan" : e.shiftKey ? "region" : "window";
+      e.button === 2 ? "zoom" : e.button === 1 || space ? "pan" : e.shiftKey && image ? "region" : "window";
     drag.current = {
       action,
       start: [e.clientX, e.clientY],
@@ -130,7 +130,7 @@ export function useImageGestures({
   function onPointerUp(e: PointerEvent<HTMLCanvasElement>) {
     const d = drag.current;
     if (!d || !e.isPrimary) return;
-    if (!d.moved && d.action === "window") onPick(d.pixel);
+    if (!d.moved && d.action === "window") onPick?.(d.pixel);
     if (d.moved && d.action === "region" && image) {
       const bounds = box(d.pixel, pixel(e.clientX, e.clientY, d.rect, width, height));
       const limits = regionWindow(image, width, bounds);
