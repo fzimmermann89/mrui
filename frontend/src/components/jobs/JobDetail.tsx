@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
-import { useJob, useAlgorithms } from "@/api/client";
+import { useJob, useJobs, useAlgorithms } from "@/api/client";
 import { getDownloadUrl, getInputDownloadUrl } from "@/api/client";
-import { Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
+import { Columns2, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -37,6 +37,8 @@ function describeParams(params: AlgorithmParams, algorithm?: AlgorithmInfo) {
 export function JobDetail({ jobId }: JobDetailProps) {
   const { data: job, isLoading, error } = useJob(jobId);
   const { data: algorithmsData } = useAlgorithms();
+  const { data: jobs } = useJobs();
+  const [compareId, setCompareId] = useState("");
   const [showLogs, setShowLogs] = useState(false);
 
   if (isLoading) {
@@ -61,6 +63,18 @@ export function JobDetail({ jobId }: JobDetailProps) {
   const isProcessing = job.status === "started";
   const hasResult = isFinished && job.result_available !== false;
 
+  const candidates = (jobs?.jobs ?? [])
+    .filter(
+      (other) =>
+        other.id !== job.id &&
+        other.status === "finished" &&
+        other.result_available &&
+        other.input_filename === job.input_filename &&
+        other.result_shape?.join() === job.result_shape?.join(),
+    )
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const comparison = candidates.find((other) => other.id === compareId);
+
   const algorithms = algorithmsData?.algorithms ?? [];
   const algorithmInfo = algorithms.find((alg) => alg.id === job.algorithm);
   const algorithmName = algorithmInfo?.name ?? job.algorithm;
@@ -76,10 +90,7 @@ export function JobDetail({ jobId }: JobDetailProps) {
   const renderHeader = (controls?: ReactNode) => (
     <header className="shrink-0 min-h-11 px-3 py-1 border-b flex flex-wrap items-center gap-x-2 gap-y-1 bg-[var(--color-background)] text-xs text-[var(--color-muted-foreground)]">
       <div className="flex items-center min-w-0 grow basis-36 gap-3">
-        <h2
-          className="text-sm font-medium truncate min-w-0 text-[var(--color-foreground)]"
-          title={job.name}
-        >
+        <h2 className="text-sm font-medium truncate min-w-0 text-[var(--color-foreground)]" title={job.name}>
           {job.name}
         </h2>
         <TooltipProvider delayDuration={200}>
@@ -126,6 +137,47 @@ export function JobDetail({ jobId }: JobDetailProps) {
       </div>
       {controls}
       <div className="flex items-center gap-1 shrink-0">
+        {controls && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant={comparison ? "secondary" : "ghost"}
+                size="sm"
+                className="h-6 px-2 text-xs gap-1"
+                aria-label="Compare results"
+              >
+                <Columns2 className="w-3 h-3" />
+                <span className="tablet-up">Compare</span>
+                <ChevronDown className="w-2.5 h-2.5 opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-w-80 max-h-72 overflow-y-auto">
+              {comparison && (
+                <DropdownMenuItem className="text-xs" onSelect={() => setCompareId("")}>
+                  Stop comparing
+                </DropdownMenuItem>
+              )}
+              <p className="px-2 py-1 text-xs text-[var(--color-muted-foreground)]">
+                {candidates.length
+                  ? "Same filename and result shape"
+                  : "No other results with this filename and shape"}
+              </p>
+              {candidates.map((other) => (
+                <DropdownMenuItem
+                  key={other.id}
+                  className="text-xs"
+                  disabled={other.id === compareId}
+                  onSelect={() => setCompareId(other.id)}
+                >
+                  <span className="truncate">
+                    {other.name} <span className="ml-2 opacity-70">{other.algorithm}</span>
+                  </span>
+                  <span className="ml-auto shrink-0">{new Date(other.created_at).toLocaleString()}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
         {(isFinished || isFailed) && logs && (
           <Button
             variant={showLogs ? "secondary" : "ghost"}
@@ -182,7 +234,13 @@ export function JobDetail({ jobId }: JobDetailProps) {
 
   if (!showLogs && hasResult && job.result_shape) {
     return (
-      <VolumeViewer key={jobId} jobId={jobId} resultShape={job.result_shape} renderHeader={renderHeader} />
+      <VolumeViewer
+        key={jobId}
+        job={job}
+        comparison={comparison}
+        resultShape={job.result_shape}
+        renderHeader={renderHeader}
+      />
     );
   }
 

@@ -21,6 +21,8 @@ interface Options {
   image?: Float32Array;
   navigation: Navigation;
   zoom: number;
+  offset: Point;
+  setOffset: (offset: Point) => void;
   onZoom: (zoom: number) => void;
   range: Point;
   onWindow: (range: Point) => void;
@@ -34,6 +36,8 @@ export function useImageGestures({
   image,
   navigation,
   zoom,
+  offset,
+  setOffset,
   onZoom,
   range,
   onWindow,
@@ -44,8 +48,6 @@ export function useImageGestures({
   const drag = useRef<Drag | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   const [region, setRegion] = useState<ReturnType<typeof box> | null>(null);
-  const [offset, setOffset] = useState<Point>([0, 0]);
-  if (zoom === 1 && (offset[0] !== 0 || offset[1] !== 0)) setOffset([0, 0]);
   const limit = (1 - 1 / zoom) / 2;
   const pan = offset.map((n) => Math.max(-limit, Math.min(limit, n))) as Point;
 

@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { fetchSlice, type Display } from "@/api/client";
 import type { Orientation } from "@/types";
 import { getColormapLut, type ColormapName } from "./colormaps";
+import type { Point } from "./transform";
 import { useImageGestures } from "./useImageGestures";
 import { IndexControl, type Navigation } from "./ViewerControls";
 
@@ -19,6 +20,9 @@ interface SliceProps {
   linked: boolean;
   onPosition: (position: number[]) => void;
   zoom: number;
+  offset: Point;
+  onPan: (offset: Point) => void;
+  comparing: boolean;
   colormap: ColormapName;
   windowRange: [number, number];
   navigation: Navigation;
@@ -45,6 +49,9 @@ export function SliceCanvas({
   linked,
   onPosition,
   zoom,
+  offset,
+  onPan,
+  comparing,
   colormap,
   windowRange: [low, high],
   navigation,
@@ -65,7 +72,7 @@ export function SliceCanvas({
     queryFn: ({ signal }) => fetchSlice(jobId, orientation, index, batch, display, signal),
     staleTime: Infinity,
     gcTime: 5000,
-    placeholderData: keepPreviousData,
+    placeholderData: comparing ? undefined : keepPreviousData,
   });
   const image = query.data?.data;
   const [height, width] = query.data?.metadata.shape ?? [1, 1];
@@ -76,6 +83,8 @@ export function SliceCanvas({
     image,
     navigation,
     zoom,
+    offset,
+    setOffset: onPan,
     onZoom,
     space,
     range: [low, high],
@@ -121,8 +130,8 @@ export function SliceCanvas({
             {point(hover)
               .reverse()
               .map((v) => v + 1)
-              .join(" · ")}{" "}
-            · {display.component === "phase" ? sample.toFixed(3) + " rad" : sample.toPrecision(5)}
+              .join(", ")}{" "}
+            {display.component === "phase" ? sample.toFixed(3) + " rad" : sample.toPrecision(5)}
           </span>
         )}
         {busy && <Loader2 className="animate-spin" size={14} aria-label="Loading slice" />}
@@ -133,7 +142,7 @@ export function SliceCanvas({
       >
         {query.isError ? (
           <button className="text-xs underline" onClick={() => void query.refetch()}>
-            Slice unavailable · Retry
+            Retry loading slice
           </button>
         ) : (
           <div
@@ -200,7 +209,7 @@ export function SliceCanvas({
         )}
       </div>
       {navigation.count > 1 && (
-        <div className="flex items-center gap-3 px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
           <IndexControl {...navigation} />
           <input
             type="range"
