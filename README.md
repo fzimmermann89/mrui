@@ -52,6 +52,7 @@ ESPIRiT and GRAPPA use central calibration data. For ISMRMRD HDF5 measurements
 marked as embedded calibration, MRui reads calibration lines separately.
 
 - **Wavelet** uses a Daubechies-2 wavelet penalty.
+- **TV** penalizes the magnitude of the spatial gradient.
 - **TGV** uses second-order total generalized variation. The ratio controls
   the weight on the symmetrized gradient relative to the first-order term.
 - **GRAPPA** requires Cartesian data with a shared sampling pattern and
@@ -59,7 +60,7 @@ marked as embedded calibration, MRui reads calibration lines separately.
 - **Plug-and-play** uses the pretrained SNRAware-small model on each complex
   image plane and a CG data consistency solve after each denoising step.
 
-Wavelet and TGV use PDHG in 2D for separate slices and in 3D for volumes.
+Wavelet, TV and TGV use PDHG in 2D for separate slices and in 3D for volumes.
 Their regularization weights and the plug-and-play noise level are relative
 to the 99th percentile of the initial CG image magnitude. The default 2%
 noise level is a starting point, not an estimate from scanner noise data.

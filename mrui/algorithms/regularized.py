@@ -1,4 +1,4 @@
-"""Wavelet sparsity and second-order total generalized variation via PDHG."""
+"""Wavelet, TV and TGV reconstructions via PDHG."""
 
 from typing import Literal
 
@@ -35,6 +35,10 @@ class WaveletParams(RegularizedParams, frozen=True):
     algorithm: Literal["wavelet"] = "wavelet"
 
 
+class TvParams(RegularizedParams, frozen=True):
+    algorithm: Literal["tv"] = "tv"
+
+
 class TgvParams(RegularizedParams, frozen=True):
     algorithm: Literal["tgv"] = "tgv"
     second_order_ratio: float = Field(
@@ -46,7 +50,8 @@ def initial_image(task: ReconstructionTask, kdata: KData, params: RegularizedPar
     op = encoding(task, kdata, params.csm_algorithm)
     (rhs,) = op.H(kdata.data)
     (image,) = cg(op.gram, rhs, max_iterations=5, tolerance=0)
-    return op, image, params.regularization * image_scale(image)
+    dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
+    return op, image, params.regularization * image_scale(image), dims
 
 
 class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
@@ -57,8 +62,7 @@ class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
     def run(
         self, task: ReconstructionTask, kdata: KData, params: WaveletParams
     ) -> IData:
-        op, image, weight = initial_image(task, kdata, params)
-        dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
+        op, image, weight, dims = initial_image(task, kdata, params)
         shape = image.shape[-len(dims) :]
         padded = tuple(n + n % 2 for n in shape)
         wavelet = WaveletOp(padded, dims, wavelet_name="db2") @ ZeroPadOp(
@@ -76,14 +80,32 @@ class WaveletAlgorithm(ReconstructionAlgorithm[WaveletParams]):
         return IData.from_tensor_and_kheader(result, kdata.header)
 
 
+class TvAlgorithm(ReconstructionAlgorithm[TvParams]):
+    name = "TV"
+    description = "Total variation reduces noise while preserving sharp edges."
+    params_model = TvParams
+
+    def run(self, task: ReconstructionTask, kdata: KData, params: TvParams) -> IData:
+        op, image, weight, dims = initial_image(task, kdata, params)
+        (result,) = pdhg(
+            f=ProximableFunctionalSeparableSum(
+                L2NormSquared(target=kdata.data), L21Norm(group_dim=0, weight=weight)
+            ),
+            g=None,
+            operator=op % FiniteDifferenceOp(dims),
+            initial_values=(image,),
+            max_iterations=params.iterations,
+        )
+        return IData.from_tensor_and_kheader(result, kdata.header)
+
+
 class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
     name = "TGV"
     description = "Second-order total generalized variation preserves edges and smooth intensity changes."
     params_model = TgvParams
 
     def run(self, task: ReconstructionTask, kdata: KData, params: TgvParams) -> IData:
-        op, image, weight = initial_image(task, kdata, params)
-        dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
+        op, image, weight, dims = initial_image(task, kdata, params)
         gradient = FiniteDifferenceOp(dims)
         # Jointly optimize the image and a vector field v with penalties on ∇x − v and Ev.
         operator = LinearOperatorMatrix(
