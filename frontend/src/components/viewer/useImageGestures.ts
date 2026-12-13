@@ -15,6 +15,14 @@ type Drag = {
   moved: boolean;
 };
 
+function pinchPoints([a, b]: Point[]) {
+  return {
+    x: (a[0] + b[0]) / 2,
+    y: (a[1] + b[1]) / 2,
+    distance: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])),
+  };
+}
+
 interface Options {
   width: number;
   height: number;
@@ -46,6 +54,8 @@ export function useImageGestures({
 }: Options) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<Drag | null>(null);
+  const touches = useRef(new Map<number, Point>());
+  const pinch = useRef<(ReturnType<typeof pinchPoints> & { rect: DOMRect; zoom: number; pan: Point }) | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   const [region, setRegion] = useState<ReturnType<typeof box> | null>(null);
   const limit = (1 - 1 / zoom) / 2;
@@ -77,11 +87,19 @@ export function useImageGestures({
   );
 
   function onPointerDown(e: PointerEvent<HTMLCanvasElement>) {
-    if (!e.isPrimary || e.button > 2) return;
+    if (e.button > 2 || (!e.isPrimary && e.pointerType !== "touch")) return;
     e.preventDefault();
     e.currentTarget.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     const rect = e.currentTarget.getBoundingClientRect();
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+      if (touches.current.size === 2) {
+        drag.current = null;
+        pinch.current = { ...pinchPoints([...touches.current.values()]), rect, zoom, pan };
+      }
+      if (touches.current.size > 1 || !e.isPrimary) return;
+    }
     const action =
       e.button === 2 ? "zoom" : e.button === 1 || space ? "pan" : e.shiftKey && image ? "region" : "window";
     drag.current = {
@@ -98,6 +116,22 @@ export function useImageGestures({
   }
 
   function onPointerMove(e: PointerEvent<HTMLCanvasElement>) {
+    if (e.pointerType === "touch") {
+      if (!touches.current.has(e.pointerId)) return;
+      touches.current.set(e.pointerId, [e.clientX, e.clientY]);
+      const start = pinch.current;
+      if (start && touches.current.size === 2) {
+        const { x, y, distance } = pinchPoints([...touches.current.values()]);
+        const target = Math.min(16, Math.max(1, start.zoom * distance / start.distance));
+        // Zoom about the original midpoint, then follow its movement at the new scale.
+        const [px, py] = zoomOffset(start.x, start.y, start.rect, start.zoom, target, start.pan);
+        const ratio = start.zoom / target;
+        setOffset([px + (x - start.x) * ratio / start.rect.width, py + (y - start.y) * ratio / start.rect.height]);
+        onZoom(target);
+        return;
+      }
+      if (!drag.current) return;
+    }
     const d = drag.current;
     if (!d) {
       setHover(pixel(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect(), width, height));
@@ -154,7 +188,11 @@ export function useImageGestures({
       onPointerDown,
       onPointerMove,
       onPointerUp,
-      onLostPointerCapture: clear,
+      onLostPointerCapture: (e: PointerEvent<HTMLCanvasElement>) => {
+        touches.current.delete(e.pointerId);
+        pinch.current = null;
+        clear();
+      },
       onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
       onPointerLeave: () => setHover(null),
       onDoubleClick: () => onZoom(1),

@@ -72,7 +72,21 @@ body {
 @media (max-width: 640px) { .tablet-up { display: none !important; } }
 @media (min-width: 641px) { .mobile-only { display: none !important; } }
 @media (max-width: 1024px) { .sidebar-responsive { width: 13rem; } }
-@media (max-width: 640px) { .sidebar-responsive { width: 10rem; } }
+.sidebar-responsive:not([popover]), .sidebar-responsive:popover-open { display: flex; }
+.sidebar-responsive[popover] {
+  margin: 0;
+  height: 100dvh;
+  width: min(20rem, 90vw);
+  padding: 0;
+  border-width: 0 1px 0 0;
+}
+.sidebar-responsive::backdrop { background: rgb(0 0 0 / 45%); }
+.jobs-toggle { display: none; }
+@media (max-width: 900px) {
+  .jobs-toggle { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; }
+  .theme-toggle, .sidebar-responsive header button { min-width: 2.5rem; min-height: 2.5rem; }
+  .job-item button:last-child { padding: 0.75rem; }
+}
 
 .theme-toggle {
   display: flex;
@@ -104,4 +118,15 @@ body {
   .job-header { padding-inline: 0.375rem; }
   .job-meta { flex-basis: 100%; }
   .job-actions button { padding-inline: 0.25rem; }
+}
+
+@container job (width < 620px) {
+  .viewer-toolbar { flex-wrap: wrap; justify-content: flex-end; }
+  .viewer-selectors { flex-basis: 100%; justify-content: space-between; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .job-header :is(button, select), .index-control button { min-height: 2.25rem; min-width: 2.25rem; }
+  .index-control button { display: grid; place-items: center; }
+  .viewer-selectors { gap: 0.25rem; }
+  .viewer-selectors select { width: 5.5rem; }
 }
