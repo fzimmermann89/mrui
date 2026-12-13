@@ -36,6 +36,7 @@ from mrui.models import (
     JobsListResponse,
     ParameterField,
 )
+from mrui.script import reconstruction_script
 from mrui.settings import Settings
 from mrui.storage import (
     delete_job,
@@ -119,12 +120,15 @@ def _load_rss_volume(job: Job, settings: Settings) -> torch.Tensor:
     return idata.rss().detach().cpu().float().contiguous()
 
 
-def _load_finished_job(job_id: str, settings: Settings) -> Job:
-    """Load a job and ensure it exists and is finished."""
+def _load_job(job_id: str, settings: Settings) -> Job:
     metadata_path = Path(settings.results_dir) / f"{job_id}.json"
     if not metadata_path.exists():
         raise HTTPException(status_code=404, detail="job not found")
-    job = load_job(metadata_path)
+    return load_job(metadata_path)
+
+
+def _load_finished_job(job_id: str, settings: Settings) -> Job:
+    job = _load_job(job_id, settings)
     if job.status != JobStatus.FINISHED:
         raise HTTPException(status_code=409, detail="job not finished")
     return job
@@ -688,15 +692,13 @@ def download_job_result(
     raise HTTPException(status_code=400, detail="unsupported download format")
 
 
-def _job_input(job_id: str, settings: Settings) -> tuple[Job, Path]:
-    metadata_path = Path(settings.results_dir) / f"{job_id}.json"
-    if not metadata_path.exists():
-        raise HTTPException(status_code=404, detail="job not found")
-    job = load_job(metadata_path)
-    input_path = existing_input(Path(settings.inputs_dir), job_id, job.input_filename)
-    if input_path is None:
+def _input_path(job: Job, settings: Settings, filename: str | None) -> Path:
+    if not filename:
         raise HTTPException(status_code=404, detail="input missing")
-    return job, input_path
+    path = existing_input(Path(settings.inputs_dir), job.id, filename)
+    if path is None:
+        raise HTTPException(status_code=404, detail="input missing")
+    return path
 
 
 # MRtwo loads a complete measurement. Allow only one viewer read per process.
@@ -716,8 +718,9 @@ def get_job_kspace(
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Return one input plane as consecutive log magnitude and phase byte arrays."""
-    job, path = _job_input(job_id, settings)
-    task = ReconstructionTask(job.id, path, Path(settings.results_dir) / f"{job.id}.h5")
+    job = _load_job(job_id, settings)
+    path = _input_path(job, settings, job.input_filename)
+    task = ReconstructionTask(path, Path(settings.results_dir) / f"{job.id}.h5")
     with _kspace_lock:
         try:
             trajectory = job.params.trajectory_calculator.resolve(
@@ -778,14 +781,34 @@ def get_job_kspace(
 )
 def download_job_input(
     job_id: str,
+    kind: Literal["data", "noise", "pulseq"] = "data",
     settings: Settings = Depends(get_settings),
 ) -> FileResponse:
-    """Download the original uploaded input file for a job."""
-    job, input_path = _job_input(job_id, settings)
+    """Download one of the files uploaded with this job."""
+    job = _load_job(job_id, settings)
+    filename = {
+        "data": job.input_filename,
+        "noise": job.params.noise_filename,
+        "pulseq": job.params.pulseq_filename,
+    }[kind]
+    input_path = _input_path(job, settings, filename)
     return FileResponse(
-        input_path,
-        filename=job.input_filename,
-        media_type="application/octet-stream",
+        input_path, filename=filename, media_type="application/octet-stream"
+    )
+
+
+@api_router.get(
+    "/jobs/{job_id}/script", response_class=Response, operation_id="download_job_script"
+)
+def download_job_script(
+    job_id: str,
+    settings: Settings = Depends(get_settings),
+) -> Response:
+    """Download a standalone MRtwo reconstruction script."""
+    return Response(
+        reconstruction_script(_load_job(job_id, settings)),
+        media_type="text/x-python",
+        headers={"Content-Disposition": 'attachment; filename="reconstruct.py"'},
     )
 
 

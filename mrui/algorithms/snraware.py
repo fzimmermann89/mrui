@@ -1,5 +1,8 @@
 """Plug-and-play ADMM using the thesis SNRAware-small inference convention."""
 
+from os import getenv
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal
 
 import torch
@@ -15,7 +18,6 @@ from mrui.algorithms.base import (
     ReconstructionTask,
 )
 from mrui.algorithms.iterative import encoding, image_scale
-from mrui.deps import get_settings
 
 
 class SnrAwareParams(AlgorithmParamsBase, frozen=True):
@@ -32,6 +34,34 @@ class SnrAwareParams(AlgorithmParamsBase, frozen=True):
 
 TILE, OVERLAP = 64, 16
 STRIDE = TILE - OVERLAP
+
+
+def load_snraware() -> SNRAware:
+    """Load converted weights or cache the verified Microsoft checkpoint in MRtwo format."""
+    path = Path(
+        getenv("MRUI_SNRAWARE_WEIGHTS", ".weights/snraware_small.pt")
+    ).expanduser()
+    model = SNRAware(variant="small")
+    if path.is_file():
+        model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+        return model.eval()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=path.parent) as directory:
+        checkpoint = Path(directory) / "snraware_small_model.pts"
+        torch.hub.download_url_to_file(
+            "https://huggingface.co/microsoft/SNRAware/resolve/"
+            "2e42c3d3581fabb9b7472f65b04417ae9112a368/small/snraware_small_model.pts",
+            str(checkpoint),
+            hash_prefix="08a78f0e61e7657356edfa6f37f1e3e97b6fa380fe41a357584e05123d7caed5",
+            progress=False,
+        )
+        source = torch.jit.load(str(checkpoint), map_location="cpu")
+        model.load_state_dict(model.convert_state_dict(source.state_dict()))
+        converted = Path(directory) / "snraware_small.pt"
+        torch.save(model.state_dict(), converted)
+        converted.replace(path)
+    return model.eval()
 
 
 def _indices(size: int, device: torch.device) -> torch.Tensor:
@@ -76,14 +106,7 @@ class SnrAwareAlgorithm(ReconstructionAlgorithm[SnrAwareParams]):
     def run(
         self, task: ReconstructionTask, kdata: KData, params: SnrAwareParams
     ) -> IData:
-        path = get_settings().snraware_weights
-        if not path.is_file():
-            raise ValueError(
-                "Install the SNRAware-small weights or set MRUI_SNRAWARE_WEIGHTS. See README."
-            )
-        model = SNRAware(variant="small")
-        model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
-        model.to(kdata.data.device).eval()
+        model = load_snraware().to(kdata.data.device)
 
         op = encoding(task, kdata, params.csm_algorithm)
         (rhs,) = op.H(kdata.data)

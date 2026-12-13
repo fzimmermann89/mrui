@@ -189,7 +189,7 @@ def test_reconstruct_again(settings, monkeypatch):
 
     assert not (inputs / source.id).exists()
     assert (
-        main.download_job_input(rerun.id, settings).path
+        main.download_job_input(rerun.id, settings=settings).path
         == inputs / rerun.id / "scan.h5"
     )
     assert rerun.name == "scan"

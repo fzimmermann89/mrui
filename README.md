@@ -86,24 +86,12 @@ noise level is a starting point, not an estimate from scanner noise data.
 
 ### SNRAware-small weights
 
-The worker reads a converted state dictionary from `.weights/snraware_small.pt`
-or `MRUI_SNRAWARE_WEIGHTS`. Weights stay outside Git. To convert a trusted
-official TorchScript checkpoint once, run this from the repository root.
-
-```bash
-uv run python - /path/to/snraware_small.pts <<'PYTHON'
-import sys
-from pathlib import Path
-import torch
-from mr2.nn.nets import SNRAware
-
-source = torch.jit.load(sys.argv[1], map_location="cpu")
-model = SNRAware(variant="small")
-model.load_state_dict(model.convert_state_dict(source.state_dict()))
-Path(".weights").mkdir(exist_ok=True)
-torch.save(model.state_dict(), ".weights/snraware_small.pt")
-PYTHON
-```
+On first use, the worker and exported scripts download the
+[official Microsoft checkpoint](https://huggingface.co/microsoft/SNRAware/blob/2e42c3d3581fabb9b7472f65b04417ae9112a368/small/snraware_small_model.pts),
+verify its SHA-256 and convert it to MRtwo format. They reuse the converted
+weights at `.weights/snraware_small.pt` relative to the working directory.
+Set `MRUI_SNRAWARE_WEIGHTS` to choose another cache file. For offline use,
+point it to an existing converted state dictionary.
 
 ## Trying real data
 
@@ -144,6 +132,12 @@ one coil to inspect its complex values. Switching from RSS to phase, real or
 imaginary selects the first coil.
 
 ## Reconstruction scripts
+
+Choose **Export → Python script** on a finished job. Download the original input
+and any noise or Pulseq files into the same folder as `reconstruct.py`. The
+script lists the package versions and exposes the job settings in a dataclass.
+Run `python reconstruct.py` to write `reconstruction.h5` without an MRui server
+or installation.
 
 The worker loads ISMRMRD HDF5, ISMRMRD streams and MR2 k-space files with
 `KData.from_file`. MR2 inputs carry their own trajectory. The worker saves the

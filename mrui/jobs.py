@@ -61,7 +61,9 @@ def run_reconstruction_job_task(
 
     with running:
         reconstruction = ReconstructionTask(
-            job_id, Path(input_path), output, progress=progress
+            Path(input_path),
+            output,
+            progress=progress,
         )
         messages: list[str] = []
         handler = _ListHandler(messages)
