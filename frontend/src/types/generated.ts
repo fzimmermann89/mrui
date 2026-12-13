@@ -59,7 +59,11 @@ export interface paths {
         put?: never;
         /**
          * Create Job
-         * @description Create a reconstruction job, persist metadata, and enqueue background work.
+         * @description Submit either a file or a source_job_id for a new independent job.
+         *
+         *     Supply fresh algorithm settings as JSON in params. A source job supplies
+         *     only files. PyPulseq and uploaded noise reuse its corresponding files
+         *     unless replacements are uploaded. Omit filenames from params.
          */
         post: operations["create_job"];
         delete?: never;
@@ -262,11 +266,10 @@ export interface components {
         };
         /** Body_create_job */
         Body_create_job: {
-            /**
-             * File
-             * Format: binary
-             */
-            file: string;
+            /** File */
+            file?: string | null;
+            /** Source Job Id */
+            source_job_id?: string | null;
             /** Pulseq File */
             pulseq_file?: string | null;
             /** Noise File */
@@ -887,7 +890,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_create_job"];
             };

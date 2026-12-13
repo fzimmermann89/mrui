@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { isActive, jobStatus } from "./jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { getDownloadUrl, getInputDownloadUrl } from "@/api/client";
-import { Columns2, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
+import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,10 +14,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
-import type { AlgorithmInfo, AlgorithmParams } from "@/types";
+import type { AlgorithmInfo, AlgorithmParams, Job } from "@/types";
 
 interface JobDetailProps {
   jobId: string;
+  onReconstruct: (job: Job) => void;
 }
 
 function formatParamLabel(key: string): string {
@@ -36,7 +37,7 @@ function describeParams(params: AlgorithmParams, algorithm?: AlgorithmInfo) {
     });
 }
 
-export function JobDetail({ jobId }: JobDetailProps) {
+export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const { data: job, isLoading, error } = useJob(jobId);
   const { data: algorithmsData } = useAlgorithms();
   const { data: jobs } = useJobs();
@@ -181,6 +182,19 @@ export function JobDetail({ jobId }: JobDetailProps) {
           </DropdownMenu>
         )}
         {job.input_available && <KSpaceViewer jobId={jobId} />}
+        {job.input_available && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onReconstruct(job)}
+            className="h-6 px-2 text-xs gap-1"
+            title="Reconstruct again"
+            aria-label="Reconstruct again"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span className="tablet-up">Reconstruct again</span>
+          </Button>
+        )}
         {(isFinished || isFailed) && logs && (
           <Button
             variant={showLogs ? "secondary" : "ghost"}

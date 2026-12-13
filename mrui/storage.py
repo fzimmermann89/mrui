@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+import shutil
+from contextlib import contextmanager, suppress
 from fcntl import LOCK_EX, LOCK_NB, flock
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +13,23 @@ def job_metadata_path(results_dir: Path, job_id: str) -> Path:
     """Return the JSON metadata path for a job."""
 
     return results_dir / f"{job_id}.json"
+
+
+def valid_path_component(name: str) -> bool:
+    return (
+        name not in ("", ".", "..") and Path(name).name == name and "\x00" not in name
+    )
+
+
+def existing_input(inputs_dir: Path, job_id: str, filename: str) -> Path | None:
+    """Only serve regular files inside the job's own directory."""
+    if not valid_path_component(job_id) or not valid_path_component(filename):
+        return None
+    directory = inputs_dir / job_id
+    path = directory / filename
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    return path
 
 
 def ensure_io_directories(inputs_dir: Path, results_dir: Path) -> None:
@@ -85,9 +103,11 @@ def delete_job(
 ) -> None:
     """Delete job metadata and associated files."""
 
+    if not valid_path_component(job_id):
+        raise ValueError("Invalid job ID")
     metadata_path = job_metadata_path(results_dir, job_id)
     result_path = results_dir / f"{job_id}.h5"
     metadata_path.unlink(missing_ok=True)
     result_path.unlink(missing_ok=True)
-    for input_path in inputs_dir.glob(f"{job_id}_*"):
-        input_path.unlink(missing_ok=True)
+    with suppress(FileNotFoundError):
+        shutil.rmtree(inputs_dir / job_id)

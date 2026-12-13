@@ -9,7 +9,7 @@ import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { AlgorithmFields } from "@/components/algorithms/AlgorithmFields";
 import { downloadZenodoFile } from "./zenodo";
-import type { AlgorithmParams } from "@/types";
+import type { AlgorithmParams, Job } from "@/types";
 
 interface FormValues {
   name: string;
@@ -19,6 +19,7 @@ interface FormValues {
 }
 
 interface NewJobFormProps {
+  source: Job | null;
   onSuccess: (jobId: string) => void;
 }
 
@@ -26,7 +27,7 @@ function isPulseqSelected(params: AlgorithmParams | undefined): boolean {
   return params?.trajectory_calculator === "pypulseq";
 }
 
-export function NewJobForm({ onSuccess }: NewJobFormProps) {
+export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   const [file, setFile] = useState<File | null>(null);
   const [link, setLink] = useState("");
   const [downloadError, setDownloadError] = useState("");
@@ -35,14 +36,15 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
 
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const embeddedTrajectory = file?.name.toLowerCase().endsWith(".mr2") ?? false;
+  const embeddedTrajectory = (source?.input_filename ?? file?.name)?.toLowerCase().endsWith(".mr2") ?? false;
 
   const { data: algorithmsData, isLoading: algorithmsLoading } = useAlgorithms();
   const createJob = useCreateJob();
 
   const methods = useForm<FormValues>({
     defaultValues: {
-      name: "",
+      name: source?.name ?? "",
+      params: source ? { ...source.params, noise_filename: null, pulseq_filename: null } : undefined,
     },
   });
 
@@ -124,10 +126,12 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
   }, []);
 
   const onSubmit = async (data: FormValues) => {
-    if (link || !file || !data.params) return;
+    if (link || !data.params) return;
 
     const formData = new FormData();
-    formData.append("file", file);
+    if (source) formData.append("source_job_id", source.id);
+    else if (file) formData.append("file", file);
+    else return;
     formData.append("algorithm", data.params.algorithm);
     if (data.name.trim()) {
       formData.append("name", data.name.trim());
@@ -153,63 +157,67 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
 
       <FormProvider {...methods}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".h5,.ismrmrd,.mr2,.mrd"
-              onChange={(e) => {
-                handleFileChange(e.target.files?.[0] ?? null);
-                e.target.value = "";
-              }}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              onDrop={handleDrop}
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              className={cn(
-                "flex items-center justify-center gap-2 w-full border border-dashed rounded-md py-6 px-3 text-sm hover:border-brand",
-                isDragging ? "border-brand bg-brand/5" : "border-[var(--color-input)]",
-              )}
-            >
-              <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
-              <span className="truncate">{file?.name ?? "Choose or drop an ISMRMRD or MR2 file"}</span>
-            </button>
-            <div className="mt-2 flex gap-2">
-              <Input
-                aria-label="Public Zenodo file link"
-                placeholder="Or paste a public Zenodo file link"
-                value={link}
-                disabled={!!download || createJob.isPending}
-                onChange={(event) => {
-                  setLink(event.target.value.trim());
-                  setDownloadError("");
+          {source ? (
+            <p className="truncate text-sm" title={source.input_filename}>{source.input_filename}</p>
+          ) : (
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".h5,.ismrmrd,.mr2,.mrd"
+                onChange={(e) => {
+                  handleFileChange(e.target.files?.[0] ?? null);
+                  e.target.value = "";
                 }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (link) void loadZenodo();
-                  }
-                }}
+                className="hidden"
               />
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                disabled={!link || createJob.isPending}
-                onClick={() => download ? download.abort() : loadZenodo()}
+                onClick={() => fileInputRef.current?.click()}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                className={cn(
+                  "flex items-center justify-center gap-2 w-full border border-dashed rounded-md py-6 px-3 text-sm hover:border-brand",
+                  isDragging ? "border-brand bg-brand/5" : "border-[var(--color-input)]",
+                )}
               >
-                {download ? "Cancel" : "Load"}
-              </Button>
+                <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
+                <span className="truncate">{file?.name ?? "Choose or drop an ISMRMRD or MR2 file"}</span>
+              </button>
+              <div className="mt-2 flex gap-2">
+                <Input
+                  aria-label="Public Zenodo file link"
+                  placeholder="Or paste a public Zenodo file link"
+                  value={link}
+                  disabled={!!download || createJob.isPending}
+                  onChange={(event) => {
+                    setLink(event.target.value.trim());
+                    setDownloadError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      if (link) void loadZenodo();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!link || createJob.isPending}
+                  onClick={() => download ? download.abort() : loadZenodo()}
+                >
+                  {download ? "Cancel" : "Load"}
+                </Button>
+              </div>
+              {downloadError && (
+                <p role="alert" className="mt-1 text-xs text-[var(--color-destructive)]">
+                  {downloadError}
+                </p>
+              )}
             </div>
-            {downloadError && (
-              <p role="alert" className="mt-1 text-xs text-[var(--color-destructive)]">
-                {downloadError}
-              </p>
-            )}
-          </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="name">Job name</Label>
@@ -253,11 +261,14 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
           {isPulseqSelected(selectedParams) && (
             <div className="space-y-1.5">
               <Label htmlFor="pulseq">Pulseq sequence (.seq)</Label>
+              {source?.params.pulseq_filename && (
+                <p className="text-xs break-all">Using {source.params.pulseq_filename} unless replaced below</p>
+              )}
               <Input
                 id="pulseq"
                 type="file"
                 accept=".seq"
-                required
+                required={!source?.params.pulseq_filename}
                 {...register("pulseq", { shouldUnregister: true })}
               />
             </div>
@@ -266,11 +277,14 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
           {selectedParams?.prewhitening === "upload" && (
             <div className="space-y-1.5">
               <Label htmlFor="noise">Noise measurement (ISMRMRD or MR2)</Label>
+              {source?.params.noise_filename && (
+                <p className="text-xs break-all">Using {source.params.noise_filename} unless replaced below</p>
+              )}
               <Input
                 id="noise"
                 type="file"
                 accept=".h5,.ismrmrd,.mrd,.mr2"
-                required
+                required={!source?.params.noise_filename}
                 {...register("noise", { shouldUnregister: true })}
               />
             </div>
@@ -280,7 +294,7 @@ export function NewJobForm({ onSuccess }: NewJobFormProps) {
             type="submit"
             disabled={
               !!link ||
-              !file ||
+              (!file && !source) ||
               !algorithmInfo ||
               createJob.isPending ||
               !selectedParams

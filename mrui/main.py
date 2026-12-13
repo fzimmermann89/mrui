@@ -40,10 +40,12 @@ from mrui.settings import Settings
 from mrui.storage import (
     delete_job,
     ensure_io_directories,
+    existing_input,
     list_jobs_from_disk,
     load_job,
     locked_job,
     save_job,
+    valid_path_component,
     worker_active,
 )
 
@@ -59,11 +61,11 @@ def _annotate_availability(job: Job, settings: Settings) -> Job:
     """Annotate a job with input/result file availability flags."""
     inputs_dir = Path(settings.inputs_dir)
     results_dir = Path(settings.results_dir)
-    input_path = inputs_dir / f"{job.id}_{job.input_filename}"
+    input_path = existing_input(inputs_dir, job.id, job.input_filename)
     result_path = results_dir / f"{job.id}.h5"
     return job.model_copy(
         update={
-            "input_available": input_path.exists(),
+            "input_available": input_path is not None,
             "result_available": job.status == JobStatus.FINISHED
             and result_path.exists(),
         }
@@ -214,24 +216,43 @@ def list_algorithms() -> AlgorithmsResponse:
 
 @api_router.post("/jobs", response_model=CreateJobResponse, operation_id="create_job")
 def create_job(
-    file: UploadFile = File(...),
-    pulseq_file: UploadFile | None = File(None),
+    file: Annotated[UploadFile | None, File()] = None,
+    source_job_id: Annotated[uuid.UUID | None, Form()] = None,
+    pulseq_file: Annotated[UploadFile | None, File()] = None,
     noise_file: Annotated[UploadFile | None, File()] = None,
-    name: str | None = Form(None),
-    algorithm: str = Form("direct_reconstruction"),
-    params: str | None = Form(None),
+    name: Annotated[str | None, Form()] = None,
+    algorithm: Annotated[str, Form()] = "direct_reconstruction",
+    params: Annotated[str | None, Form()] = None,
     settings: Settings = Depends(get_settings),
 ) -> CreateJobResponse:
-    """Create a reconstruction job, persist metadata, and enqueue background work."""
+    """Submit either a file or a source_job_id for a new independent job.
+
+    Supply fresh algorithm settings as JSON in params. A source job supplies
+    only files. PyPulseq and uploaded noise reuse its corresponding files
+    unless replacements are uploaded. Omit filenames from params.
+    """
     job_id = str(uuid.uuid4())
     inputs_dir = Path(settings.inputs_dir)
     results_dir = Path(settings.results_dir)
     ensure_io_directories(inputs_dir, results_dir)
 
-    input_filename = Path(file.filename or "upload.bin").name
+    source = None
+    if (file is None) == (source_job_id is None):
+        raise HTTPException(422, "Provide exactly one of file or source_job_id")
+    if file is not None:
+        input_filename = Path(file.filename or "upload.bin").name
+    else:
+        try:
+            source = load_job(results_dir / f"{source_job_id}.json")
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Source job not found") from exc
+        if source.id != str(source_job_id):
+            raise HTTPException(422, "Invalid source job")
+        input_filename = source.input_filename
+
     job_name = name.strip() if name and name.strip() else Path(input_filename).stem
 
-    input_path = inputs_dir / f"{job_id}_{input_filename}"
+    job_dir = inputs_dir / job_id
     output_path = results_dir / f"{job_id}.h5"
 
     parsed_params: dict[str, object] = {}
@@ -245,22 +266,34 @@ def create_job(
         parsed_params = parsed
 
     parsed_params.setdefault("algorithm", algorithm)
-    uploads = {input_filename: file}
-    for key, upload, fallback in (
-        ("pulseq_filename", pulseq_file, "trajectory.seq"),
-        ("noise_filename", noise_file, "noise.h5"),
+    files = {input_filename: file}
+    for key, upload, fallback, required in (
+        (
+            "pulseq_filename",
+            pulseq_file,
+            "trajectory.seq",
+            parsed_params.get("trajectory_calculator") == "pypulseq",
+        ),
+        (
+            "noise_filename",
+            noise_file,
+            "noise.h5",
+            parsed_params.get("prewhitening") == "upload",
+        ),
     ):
-        # Auxiliary filenames come only from this request's multipart uploads.
-        if parsed_params.pop(key, None) and upload is None:
-            raise HTTPException(status_code=422, detail=f"{key} requires an upload")
+        if parsed_params.pop(key, None):
+            raise HTTPException(422, f"Omit {key} from params")
         if upload is not None:
             filename = Path(upload.filename or fallback).name
-            if filename in uploads:
-                raise HTTPException(
-                    status_code=400, detail="Upload filenames must differ"
-                )
+        elif source and required:
+            filename = getattr(source.params, key)
+        else:
+            continue
+        if filename:
+            if filename in files:
+                raise HTTPException(400, "Input filenames must differ")
             parsed_params[key] = filename
-            uploads[filename] = upload
+            files[filename] = upload
 
     try:
         params_model = params_adapter.validate_python(parsed_params)
@@ -269,13 +302,32 @@ def create_job(
     if params_model.algorithm != algorithm:
         raise HTTPException(status_code=400, detail="algorithm mismatch")
 
-    for filename, upload in uploads.items():
-        with upload.file, (inputs_dir / f"{job_id}_{filename}").open("wb") as target:
-            shutil.copyfileobj(upload.file, target)
+    job_dir.mkdir()
+    try:
+        for filename, upload in files.items():
+            if not valid_path_component(filename):
+                raise HTTPException(422, "Invalid input filename")
+            target = job_dir / filename
+            if upload is not None:
+                with upload.file, target.open("xb") as stream:
+                    shutil.copyfileobj(upload.file, stream)
+            else:
+                original = existing_input(inputs_dir, str(source_job_id), filename)
+                if original is None:
+                    raise HTTPException(404, f"Source file missing: {filename}")
+                try:
+                    target.hardlink_to(original)
+                except OSError:
+                    shutil.copyfile(original, target)
+    except Exception as exc:
+        delete_job(results_dir=results_dir, inputs_dir=inputs_dir, job_id=job_id)
+        if isinstance(exc, FileNotFoundError):
+            raise HTTPException(404, "Source file missing") from exc
+        raise
 
     task = run_reconstruction_job_task.s(
         job_id=job_id,
-        input_path=str(input_path),
+        input_path=str(job_dir / input_filename),
         output_path=str(output_path),
     )
     job = Job(
@@ -641,8 +693,8 @@ def _job_input(job_id: str, settings: Settings) -> tuple[Job, Path]:
     if not metadata_path.exists():
         raise HTTPException(status_code=404, detail="job not found")
     job = load_job(metadata_path)
-    input_path = Path(settings.inputs_dir) / f"{job_id}_{job.input_filename}"
-    if not input_path.exists():
+    input_path = existing_input(Path(settings.inputs_dir), job_id, job.input_filename)
+    if input_path is None:
         raise HTTPException(status_code=404, detail="input missing")
     return job, input_path
 

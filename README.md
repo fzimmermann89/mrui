@@ -192,7 +192,7 @@ All env vars start with `MRUI_`:
 |----------|---------|--------------|
 | `MRUI_HOST` | `0.0.0.0` | API bind address |
 | `MRUI_PORT` | `8000` | API port |
-| `MRUI_INPUTS_DIR` | `/tmp/mrui/inputs` | Where uploaded files go |
+| `MRUI_INPUTS_DIR` | `/tmp/mrui/inputs` | Each job stores its inputs under `{job_id}/{filename}` |
 | `MRUI_RESULTS_DIR` | `/tmp/mrui/results` | Where results and job metadata go |
 | `MRUI_QUEUE_DB_PATH` | `/tmp/mrui/queue/huey.db` | Huey SQLite database |
 | `MRUI_API_WORKERS` | `1` (dev) / `2` (prod) | Uvicorn workers |
