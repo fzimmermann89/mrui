@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from enum import Enum
 from pathlib import Path
 from typing import Callable, Generic, Literal, Self, TypeVar
 from xml.etree import ElementTree
@@ -18,15 +17,6 @@ from mr2.data.traj_calculators import (
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mrui.algorithms.preprocessing import load_noise, preprocess
-
-
-class DownloadFormat(str, Enum):
-    """Available download formats."""
-
-    NPY = "npy"
-    NII = "nii"
-    H5 = "h5"
-    DICOM = "dicom"
 
 
 @dataclass(frozen=True)

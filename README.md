@@ -49,7 +49,9 @@ running job.
 
 ## How it works
 
-You POST a file to `/api/jobs` with algorithm parameters. The backend:
+Submit a file to `/api/jobs` using multipart form data. Send the algorithm ID
+in `algorithm` and the other settings as a JSON object in `params`.
+The backend follows these steps.
 1. Saves your input file
 2. Creates a job record (JSON on disk)
 3. Enqueues it with Huey
@@ -58,7 +60,8 @@ You POST a file to `/api/jobs` with algorithm parameters. The backend:
 The worker picks it up, runs the reconstruction, writes an H5 file, and updates the job status. The frontend polls job status and displays results.
 
 **Key files:**
-- `mrui/main.py` - HTTP API
+- `mrui/main.py` - FastAPI application
+- `mrui/api/` - Algorithms, jobs, results and k-space routes
 - `mrui/jobs.py` - Worker task that runs reconstructions
 - `mrui/algorithms/` - Algorithm definitions and registry
 - `mrui/storage.py` - Reading/writing job metadata

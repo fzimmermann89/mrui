@@ -44,7 +44,10 @@ def save_job(job: Job, results_dir: Path) -> None:
     results_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=results_dir) as directory:
         temporary = Path(directory) / "job.json"
-        temporary.write_text(job.model_dump_json(indent=2), encoding="utf-8")
+        temporary.write_text(
+            job.model_dump_json(indent=2, exclude_computed_fields=True),
+            encoding="utf-8",
+        )
         temporary.replace(job_metadata_path(results_dir, job.id))
 
 

@@ -53,6 +53,7 @@ def reconstruct_again(
     source = job_status(job_id)
     algorithm = algorithm or source["algorithm"]
     settings = source["params"].copy() if algorithm == source["algorithm"] else {}
+    settings.pop("algorithm", None)
     settings.pop("noise_filename", None)
     settings.pop("pulseq_filename", None)
     settings.update(params or {})
