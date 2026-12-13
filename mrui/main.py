@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -18,3 +21,7 @@ class HealthResponse(BaseModel):
 def health() -> HealthResponse:
     """Return API health status."""
     return HealthResponse(status="ok")
+
+
+# Register the UI last so API routes take precedence.
+app.mount("/", StaticFiles(directory=Path(__file__).with_name("static"), html=True), name="ui")
