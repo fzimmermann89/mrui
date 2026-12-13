@@ -28,6 +28,25 @@ Then open http://localhost:5173 (dev) or http://localhost:8000 (prod).
   </tr>
 </table>
 
+## Optional MCP server
+
+Start MRui with `uv run prod`. From the repository root, use this command
+as your MCP client's stdio server. It installs only the MCP dependency group.
+
+```bash
+uv run --isolated --only-group mcp python -m mrui.mcp_server
+```
+
+The server connects to `127.0.0.1:8000`. Set `MRUI_PORT` for both processes
+if you use another port. Use `list_jobs()` to find an existing measurement and
+`reconstruct_again(job_id=..., algorithm="tv")` to try another reconstruction.
+The tools accept no file paths or URLs.
+
+Call `list_algorithms()` to see the settings for each method. Pass the new job
+`id` to `job_status(job_id=...)` and, once finished, `result_links(job_id=...)`
+for local download links. Use `cancel_job(job_id=...)` to stop a pending or
+running job.
+
 ## How it works
 
 You POST a file to `/api/jobs` with algorithm parameters. The backend:
