@@ -46,6 +46,9 @@ def settings(tmp_path):
         ("direct_reconstruction", "mr2"),
         ("direct_reconstruction", "h5"),
         ("sense", "mr2"),
+        ("wavelet", "mr2"),
+        ("tgv", "mr2"),
+        ("grappa", "mr2"),
     ],
 )
 def test_job_roundtrip(tmp_path, settings, monkeypatch, algorithm, extension):
@@ -80,6 +83,8 @@ def test_job_roundtrip(tmp_path, settings, monkeypatch, algorithm, extension):
         algorithm=algorithm,
         params='{"csm_algorithm":"none"}'
         if algorithm == "direct_reconstruction"
+        else '{"csm_algorithm":"espirit"}'
+        if algorithm == "grappa"
         else None,
         settings=settings,
     )
