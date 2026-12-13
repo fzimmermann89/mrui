@@ -47,6 +47,7 @@ def settings(tmp_path):
         ("direct_reconstruction", "h5"),
         ("sense", "mr2"),
         ("wavelet", "mr2"),
+        ("tv", "mr2"),
         ("tgv", "mr2"),
         ("grappa", "mr2"),
     ],

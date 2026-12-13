@@ -228,7 +228,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
         };
@@ -351,7 +351,7 @@ export interface components {
             /** Algorithm */
             algorithm: string;
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /** Available Formats */
@@ -521,6 +521,36 @@ export interface components {
          * @enum {string}
          */
         TrajectoryCalculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+        /** TvParams */
+        TvParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "tv";
+            /**
+             * Trajectory
+             * @default auto
+             */
+            trajectory_calculator: components["schemas"]["TrajectoryCalculator"];
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @default walsh
+             */
+            csm_algorithm: components["schemas"]["CsmAlgorithm"];
+            /**
+             * Regularization
+             * @default 0.005
+             */
+            regularization: number;
+            /**
+             * Iterations
+             * @default 60
+             */
+            iterations: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
