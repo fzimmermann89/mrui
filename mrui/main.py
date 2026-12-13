@@ -4,7 +4,7 @@ import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from threading import Lock
+from threading import Lock, Timer, current_thread
 from typing import Annotated, Literal
 
 import h5py
@@ -14,7 +14,6 @@ from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Uplo
 from fastapi.responses import FileResponse, Response
 from huey import SqliteHuey
 from mr2.data import IData, KData
-from mr2.data.enums import TrajType
 from pydantic import BaseModel, ValidationError
 from starlette.background import BackgroundTask
 from starlette.middleware.gzip import GZipMiddleware
@@ -701,8 +700,74 @@ def _input_path(job: Job, settings: Settings, filename: str | None) -> Path:
     return path
 
 
-# MRtwo loads a complete measurement. Allow only one viewer read per process.
+# Hold this lock through rendering so only one measurement is in use at a time.
 _kspace_lock = Lock()
+_cached_input: tuple[Path, KData, Timer] | None = None
+_CACHE_BYTES = 256 * 1024**2
+_CACHE_SECONDS = 60
+
+
+def _expire_input() -> None:
+    global _cached_input
+    with _kspace_lock:
+        if _cached_input and _cached_input[2] is current_thread():
+            _cached_input = None
+
+
+def _load_kdata(job: Job, settings: Settings) -> KData:
+    """Load an immutable job input under _kspace_lock."""
+    global _cached_input
+    path = _input_path(job, settings, job.input_filename)
+    if _cached_input:
+        if _cached_input[0] == path:
+            return _cached_input[1]
+        _cached_input[2].cancel()
+        _cached_input = None
+
+    task = ReconstructionTask(path, Path(settings.results_dir) / f"{job.id}.h5")
+    try:
+        trajectory = job.params.trajectory_calculator.resolve(
+            task=task, pulseq_filename=job.params.pulseq_filename
+        )
+        raw = KData.from_file(path, trajectory=trajectory)
+    except Exception as exc:
+        raise HTTPException(422, "Cannot read input data or trajectory") from exc
+
+    tensors = (raw.data, raw.traj.kz, raw.traj.ky, raw.traj.kx)
+    if sum(t.untyped_storage().nbytes() for t in tensors) <= _CACHE_BYTES:
+        timer = Timer(_CACHE_SECONDS, _expire_input)
+        timer.daemon = True
+        _cached_input = (path, raw, timer)
+        timer.start()
+    return raw
+
+
+def _grid_axes(
+    raw: KData, indices: tuple[int, ...]
+) -> tuple[np.ndarray, np.ndarray] | None:
+    """Only map separable readouts with unique, in-bounds grid coordinates."""
+    traj = raw.traj
+    if traj.kz.shape[-2:] != (1, 1) or traj.ky.shape[-1] != 1 or traj.kx.shape[-2] != 1:
+        return None
+
+    matrix = raw.header.encoding_matrix
+    axes = []
+    for coord, size in ((traj.ky, matrix.y), (traj.kx, matrix.x), (traj.kz, matrix.z)):
+        values = coord.expand(*raw.data.shape[:-2], -1, -1)[indices].numpy().ravel()
+        rounded = np.rint(values)
+        if not np.all(np.abs(values - rounded) <= traj.grid_detection_tolerance):
+            return None
+        positions = rounded.astype(np.int64) + size // 2
+        if (
+            positions.min() < 0
+            or positions.max() >= size
+            or np.unique(positions).size != positions.size
+        ):
+            return None
+        axes.append(positions)
+    if (len(axes[0]), len(axes[1])) != raw.data.shape[-2:]:
+        return None
+    return axes[0], axes[1]
 
 
 @api_router.get(
@@ -717,58 +782,60 @@ def get_job_kspace(
     batch: str | None = None,
     settings: Settings = Depends(get_settings),
 ) -> Response:
-    """Return one input plane as consecutive log magnitude and phase byte arrays."""
+    """Return one input plane as consecutive log magnitude, phase and optional mask arrays."""
     job = _load_job(job_id, settings)
-    path = _input_path(job, settings, job.input_filename)
-    task = ReconstructionTask(path, Path(settings.results_dir) / f"{job.id}.h5")
     with _kspace_lock:
-        try:
-            trajectory = job.params.trajectory_calculator.resolve(
-                task=task, pulseq_filename=job.params.pulseq_filename
-            )
-            raw = KData.from_file(path, trajectory=trajectory)
-        except Exception as exc:
-            raise HTTPException(422, "Cannot read input data or trajectory") from exc
-
+        raw = _load_kdata(job, settings)
         *batches, coils, partitions, rows, columns = raw.data.shape
-        indices = _resolve_batch_indices(batch, tuple(batches))
+        indices = (*_resolve_batch_indices(batch, tuple(batches)), coil, partition)
         if not (0 <= coil < coils and 0 <= partition < partitions):
             raise HTTPException(400, "Coil or partition out of range")
 
-        # Keep the center sample when subsampling large planes.
-        stride = (max(rows, columns) + 1023) // 1024
-        plane = raw.data[
-            *indices,
-            coil,
-            partition,
-            (rows // 2) % stride :: stride,
-            (columns // 2) % stride :: stride,
-        ].numpy()
-        traj = raw.traj
-        cartesian = (
-            traj.kz.shape[-2:] == (1, 1)
-            and traj.ky.shape[-1] == traj.kx.shape[-2] == 1
-            and traj.ky.shape[-2] == rows
-            and traj.kx.shape[-1] == columns
-            and all(TrajType.ONGRID in axis for axis in traj.type_along_kzyx)
-        )
+        samples = raw.data[indices].numpy()
+        samples = np.where(np.isfinite(samples), samples, 0)
+        axes = _grid_axes(raw, indices)
+        if axes is None:
+            y, x = np.arange(rows), np.arange(columns)
+        else:
+            y, x = axes
+            rows, columns = raw.header.encoding_matrix.y, raw.header.encoding_matrix.x
+
+        dy, dx = (rows + 1023) // 1024, (columns + 1023) // 1024
+        display = ((rows + dy - 1) // dy, (columns + dx - 1) // dx)
+        bins = np.ix_(y // dy, x // dx)
+        # Keep the strongest acquired sample and its phase in each block.
+        # Taking every nth point could miss all lines of an accelerated scan.
+        amplitudes = np.abs(samples)
+        magnitude = np.full(display, -1, dtype=amplitudes.dtype)
+        plane = np.zeros(display, dtype=samples.dtype)
+        if dy == dx == 1:
+            magnitude[bins] = amplitudes
+            plane[bins] = samples
+        else:
+            np.maximum.at(magnitude, bins, amplitudes)
+            i, j = np.nonzero(amplitudes == magnitude[bins])
+            plane[y[i] // dy, x[j] // dx] = samples[i, j]
+        acquired = magnitude >= 0
         metadata = {
-            "shape": list(raw.data.shape),
-            "display": plane.shape,
-            "indices": [*indices, coil, partition],
-            "cartesian": cartesian,
+            "shape": [*raw.data.shape[:-2], rows, columns],
+            "display": display,
+            "indices": indices,
+            "cartesian": axes is not None,
+            "stride": [dy, dx],
+            "origin": [0, 0],
+            "mask": not acquired.all(),
         }
-        plane = np.where(np.isfinite(plane), plane, 0)
-        magnitude = np.abs(plane)
         peak = magnitude.max()
         if peak > 0:
             magnitude /= peak
         # Map -80..0 dB relative to this plane and -pi..pi to 8-bit grayscale.
         log_magnitude = 1 + np.log10(np.maximum(magnitude, 1e-4)) / 4
         phase = (np.angle(plane) / np.pi + 1) / 2
-        pixels = np.stack((log_magnitude, phase))
+        pixels: list[np.ndarray] = [log_magnitude, phase]
+        if metadata["mask"]:
+            pixels.append(acquired)
         return Response(
-            np.rint(pixels * 255).astype(np.uint8).tobytes(),
+            np.rint(np.stack(pixels) * 255).astype(np.uint8).tobytes(),
             media_type="application/octet-stream",
             headers={"X-Kspace": json.dumps(metadata)},
         )
