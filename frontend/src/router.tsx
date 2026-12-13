@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { NewJobForm } from "@/components/jobs/NewJobForm";
+import type { Job } from "@/types";
 import { JobDetail } from "@/components/jobs/JobDetail";
 
 // Root route with layout
@@ -16,14 +17,15 @@ const rootRoute = createRootRoute({
 });
 
 function RootComponent() {
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | Job | null>(null);
+  const selectedJobId = typeof selection === "string" ? selection : selection?.id ?? null;
 
   return (
-    <MainLayout selectedJobId={selectedJobId} onSelectJob={setSelectedJobId}>
-      {selectedJobId ? (
-        <JobDetail key={selectedJobId} jobId={selectedJobId} />
+    <MainLayout selectedJobId={selectedJobId} onSelectJob={setSelection}>
+      {typeof selection === "string" ? (
+        <JobDetail key={selection} jobId={selection} onReconstruct={setSelection} />
       ) : (
-        <NewJobForm onSuccess={setSelectedJobId} />
+        <NewJobForm key={selection?.id} source={selection} onSuccess={setSelection} />
       )}
       <Outlet />
     </MainLayout>

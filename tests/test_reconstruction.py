@@ -1,6 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import UUID
 
 import numpy as np
 import pytest
@@ -14,7 +15,7 @@ from mrui import main
 from mrui.algorithms.base import DownloadFormat
 from mrui.job_status import JobStatus
 from mrui.settings import Settings
-from mrui.storage import load_job
+from mrui.storage import delete_job, load_job
 
 
 def test_algorithm_fields():
@@ -99,6 +100,8 @@ def test_job_roundtrip(tmp_path, settings, monkeypatch, algorithm, extension):
         16,
         16,
     ]
+    if algorithm == "direct_reconstruction":
+        assert main.get_job_kspace(job.id, settings=settings).body
     result = main.download_job_result(job.id, DownloadFormat.H5, settings)
     image = IData.from_file(result.path)
     volume = main._load_rss_volume(job, settings)
@@ -147,6 +150,58 @@ def test_reject_duplicate_upload_names(settings):
             settings=settings,
         )
     assert not list(Path(settings.inputs_dir).iterdir())
+
+
+def test_reject_parent_directory_as_input(settings):
+    with pytest.raises(HTTPException, match="Invalid input filename"):
+        main.create_job(
+            file=UploadFile(BytesIO(b"data"), filename=".."), settings=settings
+        )
+    assert not list(Path(settings.inputs_dir).iterdir())
+
+
+def test_reconstruct_again(settings, monkeypatch):
+    monkeypatch.setattr(main.get_huey(), "enqueue", lambda task: None)
+    inputs = Path(settings.inputs_dir)
+    options = '{"trajectory_calculator":"pypulseq","prewhitening":"upload"}'
+    source = main.create_job(
+        file=UploadFile(BytesIO(b"data"), filename="scan.h5"),
+        noise_file=UploadFile(BytesIO(b"noise"), filename="noise.h5"),
+        pulseq_file=UploadFile(BytesIO(b"sequence"), filename="scan.seq"),
+        name="original",
+        algorithm="sense",
+        params='{"trajectory_calculator":"pypulseq","prewhitening":"upload","iterations":3,"compressed_coils":2}',
+        settings=settings,
+    ).job
+    source_id = UUID(source.id)
+    rerun = main.create_job(
+        source_job_id=source_id, params=options, settings=settings
+    ).job
+    changed = main.create_job(
+        source_job_id=source_id,
+        noise_file=UploadFile(BytesIO(b"replacement"), filename="noise.h5"),
+        params='{"prewhitening":"upload"}',
+        settings=settings,
+    ).job
+    delete_job(
+        results_dir=Path(settings.results_dir), inputs_dir=inputs, job_id=source.id
+    )
+
+    assert not (inputs / source.id).exists()
+    assert (
+        main.download_job_input(rerun.id, settings).path
+        == inputs / rerun.id / "scan.h5"
+    )
+    assert rerun.name == "scan"
+    assert rerun.algorithm == "direct_reconstruction"
+    assert rerun.params.compressed_coils == 0
+    assert rerun.queue_task_id != source.queue_task_id
+    assert (inputs / rerun.id / "scan.h5").read_bytes() == b"data"
+    assert (inputs / rerun.id / "noise.h5").read_bytes() == b"noise"
+    assert (inputs / rerun.id / "scan.seq").read_bytes() == b"sequence"
+    assert (inputs / changed.id / "noise.h5").read_bytes() == b"replacement"
+    assert changed.params.pulseq_filename is None
+    assert not (inputs / changed.id / "scan.seq").exists()
 
 
 def test_viewer_planes_and_batch(settings, monkeypatch):

@@ -64,10 +64,7 @@ class TrajectoryCalculator(str, Enum):
                     raise ValueError(
                         "pulseq_filename must be provided for pypulseq trajectory"
                     )
-                pulseq_path = (
-                    task.input_path.parent
-                    / f"{task.job_id}_{Path(pulseq_filename).name}"
-                )
+                pulseq_path = task.input_path.with_name(pulseq_filename)
                 return KTrajectoryPulseq(pulseq_path)
 
 
@@ -223,10 +220,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
         if params.prewhitening == "embedded":
             noise = load_noise(task.input_path)
         elif params.noise_filename:
-            noise = load_noise(
-                task.input_path.parent
-                / f"{task.job_id}_{Path(params.noise_filename).name}"
-            )
+            noise = load_noise(task.input_path.with_name(params.noise_filename))
         kdata, calibration = preprocess(
             kdata,
             calibration,
