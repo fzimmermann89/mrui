@@ -1,3 +1,4 @@
+import json
 import runpy
 from io import BytesIO
 from pathlib import Path
@@ -21,6 +22,12 @@ from mr2.data.AcqInfo import AcqIdx, AcqInfo
 from mr2.data.IHeader import ImageIdx
 
 from mrui.algorithms.low_rank import LowRankAlgorithm, LowRankParams
+from mrui.algorithms.quantitative import (
+    QuantitativeAlgorithm,
+    QuantitativeParams,
+    acquisition_times,
+    match_signals,
+)
 from mrui.api import jobs, kspace, results
 from mrui.api.algorithms import list_algorithms
 from mrui.deps import get_huey
@@ -270,7 +277,9 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
     image = IData(data=data, header=header)
     image.save_as_mr2(Path(settings.results_dir) / "volume.h5")
 
-    job = SimpleNamespace(id="volume", result_shape=list(image.shape))
+    job = SimpleNamespace(
+        id="volume", params=LowRankParams(), result_shape=list(image.shape)
+    )
     monkeypatch.setattr(results, "_load_finished_job", lambda *_: job)
     for axis, plane in enumerate(("yx", "zx", "zy")):
         response = results.get_job_slice("volume", plane, 1, "1", settings)
@@ -295,3 +304,155 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
         )
         actual = np.frombuffer(response.body, np.float32).reshape(expected.shape)
         np.testing.assert_allclose(actual, expected.numpy(), rtol=1e-6)
+
+
+@pytest.mark.parametrize("reconstruction", ["direct", "sense"])
+def test_mapping_job(tmp_path, settings, monkeypatch, measurement, reconstruction):
+    times = torch.tensor([0.01, 0.04, 0.08, 0.12])
+    measurement.header.te = times.tolist()
+    measurement.header.acq_info.idx.contrast = torch.arange(4).view(-1, 1, 1, 1, 1)
+    measurement.data = measurement.data * torch.exp(-times / 0.08).view(-1, 1, 1, 1, 1)
+    source = tmp_path / "input.mr2"
+    measurement.save_as_mr2(source)
+    monkeypatch.setattr(get_huey(), "enqueue", lambda task: task.execute())
+    response = jobs.create_job(
+        file=UploadFile(source.open("rb"), filename=source.name),
+        algorithm="quantitative",
+        params=json.dumps(
+            dict(
+                reconstruction=reconstruction,
+                matching="complex",
+                decay_min_ms=40,
+                decay_max_ms=120,
+                samples=9,
+                spacing="linear",
+                iterations=2,
+            )
+        ),
+        settings=settings,
+    )
+    job = load_job(Path(settings.results_dir) / f"{response.job.id}.json")
+    assert job.status == JobStatus.FINISHED, job.error
+    result = results.download_job_result(job.id, DownloadFormat.H5, settings)
+    image = IData.from_file(result.path)
+    assert image.shape == (3, 1, 1, 16, 16)
+    torch.testing.assert_close(image.data[0], torch.full_like(image.data[0], 80))
+    assert image.data[2].max() < 1e-4
+    stats = results.get_window_stats(job.id, "0", settings)
+    assert stats.batch_labels == ["Map"]
+    assert stats.map_labels == [
+        "T2 (ms)",
+        "Amplitude (a.u.)",
+        "Relative residual (unitless)",
+    ]
+    script = tmp_path / "reconstruct.py"
+    script.write_bytes(bytes(jobs.download_job_script(job.id, settings).body))
+    runpy.run_path(str(script), run_name="__main__")
+    torch.testing.assert_close(
+        IData.from_file(tmp_path / "reconstruction.h5").data, image.data
+    )
+
+
+@pytest.mark.parametrize("model", ["t2", "t2star", "inversion", "saturation", "molli"])
+@pytest.mark.parametrize("matching", ["complex", "magnitude"])
+def test_match_signals(model, matching):
+    params = QuantitativeParams(
+        signal_model=model,
+        matching=matching,
+        spacing="linear",
+        samples=40,
+        decay_min_ms=10,
+        decay_max_ms=400,
+        molli_c=1.2,
+    )
+    times = torch.tensor([0.01, 0.05, 0.1, 0.5, 1.5, 3.0])
+    if model in ("t2", "t2star"):
+        curve = torch.exp(-times / 0.08)
+        expected = 80
+    else:
+        expected = 1000
+        if model == "molli":
+            curve = 1 - 2.2 * torch.exp(-times * 1.2)
+        else:
+            curve = 1 - (2 if model == "inversion" else 1) * torch.exp(-times)
+    signals = curve[:, None] * torch.tensor([3 + 4j, 0])
+    maps = match_signals(signals, times, params)
+    torch.testing.assert_close(
+        maps, torch.tensor([[expected, 0], [5, 0], [0, 0.0]]), atol=1e-4, rtol=1e-5
+    )
+
+
+def test_mapping_series(measurement):
+    idx = measurement.header.acq_info.idx
+    idx.slice = torch.tensor([0, 1] * 4).view(-1, 1, 1, 1, 1)
+    idx.contrast = torch.arange(4).repeat_interleave(2).view(-1, 1, 1, 1, 1)
+    times = torch.tensor([10, 20, 40, 80])
+    decay = torch.exp(-times[:, None] / torch.tensor([40, 80]))
+    measurement.data = measurement.data * decay.view(-1, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        times_ms="10,20,40,80",
+        csm_algorithm="none",
+        spacing="linear",
+        samples=3,
+        decay_min_ms=40,
+        decay_max_ms=120,
+    )
+    image = QuantitativeAlgorithm().run(measurement, params)
+    assert image.shape == (3, 2, 1, 1, 16, 16)
+    torch.testing.assert_close(
+        image.data[0],
+        torch.tensor([40.0, 80.0]).view(2, 1, 1, 1, 1).expand_as(image.data[0]),
+    )
+    with pytest.raises(ValueError, match="slices"):
+        QuantitativeAlgorithm().run(measurement, QuantitativeParams(series_dim=1))
+
+
+def test_mapping_times(measurement):
+    measurement.data = measurement.data.expand(3, -1, -1, -1, -1)
+    measurement.header.te = [0.01, 0.02, 0.03]
+    measurement.header.acq_info.idx.contrast = torch.tensor([2, 0, 1]).view(
+        -1, 1, 1, 1, 1
+    )
+    with pytest.raises(ValueError, match="ordered contrast"):
+        acquisition_times(measurement, QuantitativeParams())
+    for invalid in ("10,20", "10,nan,20", "10,-20,30", "10,20,10"):
+        with pytest.raises(ValueError, match="distinct"):
+            acquisition_times(measurement, QuantitativeParams(times_ms=invalid))
+    times = acquisition_times(measurement, QuantitativeParams(times_ms="30,10,20"))
+    torch.testing.assert_close(times, torch.tensor([0.03, 0.01, 0.02]))
+
+
+def test_mapping_volume_batches(measurement):
+    matrix = SpatialDimension(z=4, y=16, x=16)
+    measurement.header.recon_matrix = measurement.header.encoding_matrix = matrix
+    measurement.traj.kz = torch.arange(-2, 2, dtype=torch.float32).view(1, 1, 4, 1, 1)
+    times = torch.tensor([10, 20, 40, 80])
+    decay = torch.exp(-times / 80)
+    measurement.data = torch.randn(
+        2, 1, 1, 4, 16, 16, dtype=torch.complex64
+    ) * decay.view(1, 4, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        series_dim=1,
+        times_ms="10,20,40,80",
+        csm_algorithm="none",
+        spacing="linear",
+        samples=3,
+        decay_min_ms=40,
+        decay_max_ms=120,
+    )
+    image = QuantitativeAlgorithm().run(measurement, params)
+    assert image.shape == (2, 3, 1, 4, 16, 16)
+    torch.testing.assert_close(image.data[:, 0], torch.full_like(image.data[:, 0], 80))
+    assert image.header.resolution.z == pytest.approx(0.0025)
+
+
+def test_mapping_rejects_mixed_positions_and_uncombined_phase(measurement):
+    measurement.data = measurement.data.expand(3, -1, -1, -1, -1)
+    params = QuantitativeParams(times_ms="10,20,40", csm_algorithm="none")
+    with pytest.raises(ValueError, match="coil combination"):
+        QuantitativeAlgorithm().run(
+            measurement, params.model_copy(update={"matching": "complex"})
+        )
+    measurement.header.acq_info.position.z = torch.arange(3.0).view(-1, 1, 1, 1, 1)
+    with pytest.raises(ValueError, match="positions"):
+        QuantitativeAlgorithm().run(measurement, params)

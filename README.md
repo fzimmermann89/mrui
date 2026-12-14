@@ -47,6 +47,21 @@ Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan
 or upload a separate noise file.
 
+### Map relaxation times
+
+Choose **Quantitative mapping**, then Direct or CG-SENSE. Select T2 or T2* decay,
+T1 inversion recovery, T1 saturation recovery or MOLLI with a fixed correction factor.
+Set the series axis and enter comma-separated times in milliseconds in frame order.
+For ordered contrast indices starting at zero, leave the field blank to use TE for
+decay or TI for inversion recovery and MOLLI. Always enter saturation times.
+
+Choose a linear or logarithmic grid covering the expected relaxation times.
+Magnitude matching uses absolute values for both measured and simulated signals.
+Complex matching needs stable phase across frames and a single coil or shared
+sensitivity maps. The series axis becomes three maps in order of relaxation time
+(ms), amplitude magnitude (arbitrary units) and relative residual (error norm
+divided by signal norm). Zero-signal voxels are zero in all three maps.
+
 ### Compare results
 
 Open **Compare** and choose the direct reconstruction. Both views share the slice

@@ -56,9 +56,10 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const spacing = stats.data?.spacing ?? [1, 1, 1];
 
   const linked = view === "linked";
+  const mapAxis = job.params.algorithm === "quantitative" ? job.params.series_dim : -1;
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
-  const scrollBatch = !is3D && stackAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
+  const scrollBatch = !is3D && stackAxis < 0 && mapAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
   const activePlanes = linked ? planes : [view];
 
   function setZoom(next: number) {
@@ -69,6 +70,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   function changeBatch(axis: number, index: number) {
     const next = batch.map((value, i) => (i === axis ? index : value));
     setBatch(next);
+    if (axis === mapAxis) setWindows({});
     if (axis !== stackAxis) setStatsBatch(next.map((v, i) => (i === stackAxis ? 0 : v)));
   }
 
@@ -90,6 +92,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   }
 
   function selectComponent(component: Display["component"]) {
+    if (mapAxis >= 0) return;
     const coil = coils > 1 && component !== "magnitude" ? (display.coil ?? 0) : display.coil;
     changeDisplay({ component, coil });
   }
@@ -141,6 +144,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
       else if (!stats.data || stats.isPlaceholderData || !other.data || other.isPlaceholderData)
         message = "Checking geometry…";
       else if (
+        other.data.map_labels.join() !== stats.data.map_labels.join() ||
         other.data.batch_labels.join() !== labels.join() ||
         spacing.some((value, i) => !(value > 0) || Math.abs(value - other.data.spacing[i]) > 1e-5 * value)
       )
@@ -263,19 +267,32 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           onExpand={onExpand}
           onHelp={() => setHelp(true)}
         >
-          <Hint text="Show magnitude, phase, real or imaginary values. Only magnitude can combine coils." keys="M / P">
+          {mapAxis >= 0 ? (
             <select
-              aria-label="Image component"
-              className="w-24 bg-[var(--color-background)] text-xs py-1"
-              value={display.component}
-              onChange={(event) => selectComponent(event.target.value as Display["component"])}
+              aria-label="Parameter map"
+              className="bg-[var(--color-background)] text-xs py-1"
+              value={batch[mapAxis]}
+              onChange={(event) => changeBatch(mapAxis, Number(event.target.value))}
             >
-              <option value="magnitude">Magnitude</option>
-              <option value="phase">Phase (rad)</option>
-              <option value="real">Real</option>
-              <option value="imaginary">Imaginary</option>
+              {stats.data?.map_labels.map((label, index) => (
+                <option key={label} value={index}>{label}</option>
+              ))}
             </select>
-          </Hint>
+          ) : (
+            <Hint text="Show magnitude, phase, real or imaginary values. Only magnitude can combine coils." keys="M / P">
+              <select
+                aria-label="Image component"
+                className="w-24 bg-[var(--color-background)] text-xs py-1"
+                value={display.component}
+                onChange={(event) => selectComponent(event.target.value as Display["component"])}
+              >
+                <option value="magnitude">Magnitude</option>
+                <option value="phase">Phase (rad)</option>
+                <option value="real">Real</option>
+                <option value="imaginary">Imaginary</option>
+              </select>
+            </Hint>
+          )}
           {coils > 1 && (
             <Hint text="RSS combines coil magnitudes. Choose one coil for phase, real or imaginary values.">
               <select
@@ -318,6 +335,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           {batchDims.map(
             (count, axis) =>
               count > 1 &&
+              axis !== mapAxis &&
               (is3D || axis !== scrollBatch) && (
                 <IndexControl
                   key={axis}

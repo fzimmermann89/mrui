@@ -7,6 +7,7 @@ from pydantic import Field, TypeAdapter
 from mrui.algorithms.direct_reconstruction import DirectReconstructionAlgorithm
 from mrui.algorithms.grappa import GrappaAlgorithm
 from mrui.algorithms.low_rank import LowRankAlgorithm
+from mrui.algorithms.quantitative import QuantitativeAlgorithm
 from mrui.algorithms.sense import SenseAlgorithm
 from mrui.algorithms.snraware import SnrAwareAlgorithm
 from mrui.algorithms.tgv import TgvAlgorithm
@@ -17,6 +18,7 @@ from mrui.reconstruction.base import AlgorithmParamsBase
 ALGORITHMS = (
     DirectReconstructionAlgorithm(),
     SenseAlgorithm(),
+    QuantitativeAlgorithm(),
     WaveletAlgorithm(),
     GrappaAlgorithm(),
     TvAlgorithm(),

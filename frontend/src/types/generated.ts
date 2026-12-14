@@ -298,7 +298,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
         };
@@ -491,7 +491,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**
@@ -662,6 +662,145 @@ export interface components {
             maximum?: number | null;
             /** Enum */
             enum?: string[] | null;
+        };
+        /** QuantitativeParams */
+        QuantitativeParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "quantitative";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
+             * @default walsh
+             * @enum {string}
+             */
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Density compensation
+             * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
+             * @default voronoi
+             * @enum {string}
+             */
+            dcf: "voronoi" | "pipe";
+            /**
+             * Pipe–Menon iterations
+             * @description More iterations refine density weights and increase preprocessing time.
+             * @default 10
+             */
+            dcf_iterations: number;
+            /**
+             * Regularization (λ)
+             * @description Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.
+             * @default 0.01
+             */
+            regularization: number;
+            /**
+             * Iterations
+             * @description Maximum number of solver steps. More steps can improve convergence but take longer.
+             * @default 10
+             */
+            iterations: number;
+            /**
+             * Reconstruction
+             * @default direct
+             * @enum {string}
+             */
+            reconstruction: "direct" | "sense";
+            /**
+             * Signal Model
+             * @default t2
+             * @enum {string}
+             */
+            signal_model: "t2" | "t2star" | "inversion" | "saturation" | "molli";
+            /**
+             * Matching
+             * @description Magnitude uses absolute signals. Complex assumes stable phase across frames and uses one coil reference.
+             * @default magnitude
+             * @enum {string}
+             */
+            matching: "magnitude" | "complex";
+            /**
+             * Series axis
+             * @description Zero-based time axis before coils and spatial dimensions. Complete 2D stacks separate into frames and slices.
+             * @default 0
+             */
+            series_dim: number;
+            /**
+             * Acquisition times (ms)
+             * @description Comma-separated times in frame order. Leave blank for header TE or TI in contrast order. Enter saturation times explicitly.
+             * @default
+             */
+            times_ms: string;
+            /**
+             * Minimum decay time (ms)
+             * @default 5
+             */
+            decay_min_ms: number;
+            /**
+             * Maximum decay time (ms)
+             * @default 500
+             */
+            decay_max_ms: number;
+            /**
+             * Minimum T1 (ms)
+             * @default 100
+             */
+            t1_min_ms: number;
+            /**
+             * Maximum T1 (ms)
+             * @default 4000
+             */
+            t1_max_ms: number;
+            /**
+             * Grid samples
+             * @default 256
+             */
+            samples: number;
+            /**
+             * Spacing
+             * @default logarithmic
+             * @enum {string}
+             */
+            spacing: "linear" | "logarithmic";
+            /**
+             * Fixed MOLLI c
+             * @description Correction factor c = B/A − 1. The model uses T1* = T1/c.
+             * @default 1.5
+             */
+            molli_c: number;
         };
         /** SenseParams */
         SenseParams: {
@@ -1011,6 +1150,8 @@ export interface components {
             ];
             /** Batch Labels */
             batch_labels: string[];
+            /** Map Labels */
+            map_labels: string[];
         };
     };
     responses: never;
