@@ -1,13 +1,15 @@
 from typing import Literal
 
+from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import IData, KData
 
 from mrui.reconstruction.base import (
     DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionContext,
+    coil_sensitivities,
+    density_weights,
 )
-from mrui.reconstruction.image import reconstruct_images
 
 
 class DirectReconstructionParams(DensityCompensationParams, frozen=True):
@@ -27,4 +29,9 @@ class DirectReconstructionAlgorithm(
         params: DirectReconstructionParams,
         context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
-        return reconstruct_images(kdata, params, context)
+        reconstruction = DirectReconstruction(
+            kdata,
+            dcf=density_weights(kdata, params),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
+        )
+        return reconstruction.to(kdata.data.device)(kdata)

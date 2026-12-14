@@ -8,12 +8,14 @@ from inspect import getsource, isfunction
 from io import StringIO
 
 from mrui.algorithms import get_algorithm
+from mrui.algorithms.quantitative import QuantitativeParams, SignalSpec
 from mrui.models import Job
 from mrui.reconstruction import base, preprocessing
 
 
 def _settings(job: Job) -> str:
     values = job.params.model_dump(mode="json", exclude={"algorithm"})
+    values.pop("reconstruction", None)
     values["trajectory_calculator"] = job.encoding.trajectory
     values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [
@@ -44,13 +46,17 @@ def _definitions(source: str, nodes: list[ast.stmt]):
 
 
 def reconstruction_script(job: Job) -> str:
-    algorithm = get_algorithm(job.algorithm)
+    mapping = job.params if isinstance(job.params, QuantitativeParams) else None
+    algorithm = get_algorithm(mapping.reconstruction if mapping else job.algorithm)
     cls = type(algorithm)
     solver = sys.modules[cls.__module__]
     sections = [getsource(base.ReconstructionContext)]
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
+    if mapping:
+        sections.append(getsource(SignalSpec))
+        modules.add(sys.modules[QuantitativeParams.__module__])
     for obj in vars(solver).values():
         if isfunction(obj) and obj.__module__.startswith("mrui.reconstruction."):
             modules.add(sys.modules[obj.__module__])
@@ -83,6 +89,14 @@ def reconstruction_script(job: Job) -> str:
             getsource(base.reconstruct),
         ]
     )
+    runner = f"{cls.__name__}().run"
+    if mapping:
+        sections.append(f"""def run_mapping(kdata: KData, settings: Settings, context: ReconstructionContext) -> IData:
+    def reconstruct_images(data: KData, ctx: ReconstructionContext) -> IData:
+        return {runner}(data, settings, ctx)
+
+    return map_series(kdata, settings, context, reconstruct_images)""")
+        runner = "run_mapping"
     sections.append(f"""if __name__ == "__main__":
     settings = Settings()
     directory = Path(__file__).resolve().parent
@@ -92,7 +106,7 @@ def reconstruction_script(job: Job) -> str:
     image = reconstruct(
         directory / settings.input_filename,
         settings,
-        {cls.__name__}().run,
+        {runner},
         encoding=Encoding(settings.trajectory_calculator, settings.embedded_calibration),
         needs_calibration={algorithm.needs_calibration},
     )
@@ -100,7 +114,7 @@ def reconstruction_script(job: Job) -> str:
 
     # Rename parameter types without changing comments, literals or uploaded names.
     body = "\n\n\n".join(section.rstrip() for section in sections)
-    models = type(job.params).__mro__
+    models = (*type(job.params).__mro__, *algorithm.params_model.__mro__)
     types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
     types.add("ParamsT")
     body = tokenize.untokenize(

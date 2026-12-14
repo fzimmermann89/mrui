@@ -5,6 +5,7 @@ import { QuantitativeForm } from "./QuantitativeForm";
 
 // Only algorithms with custom settings need an entry here.
 export type CustomFormProps = {
+  algorithms: AlgorithmInfo[];
   fields: AlgorithmInfo["fields"];
   renderField: (field: AlgorithmInfo["fields"][number]) => ReactNode;
 };
@@ -15,12 +16,6 @@ export const customForms: Partial<Record<AlgorithmParams["algorithm"], Component
 
 const optionLabels: Record<string, string> = {
   cpu: "CPU",
-  sense: "CG-SENSE",
-  t2: "T2 decay",
-  t2star: "T2* decay",
-  inversion: "T1 inversion recovery",
-  saturation: "T1 saturation recovery",
-  molli: "T1 MOLLI",
   cuda: "CUDA",
   embedded: "Embedded noise scans",
   upload: "Upload noise file",

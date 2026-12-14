@@ -29,6 +29,8 @@ class ParameterField(BaseModel):
     minimum: float | None = None
     maximum: float | None = None
     enum: list[str] | None = None
+    option_labels: dict[str, str] | None = None
+    option_fields: dict[str, list[str]] | None = None
 
 
 class AlgorithmInfo(BaseModel):

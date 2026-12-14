@@ -26,14 +26,21 @@ function formatParamLabel(key: string): string {
   return key.replace(/_/g, " ").replace(/^\w/, (char) => char.toUpperCase());
 }
 
-function describeParams(params: AlgorithmParams, algorithm?: AlgorithmInfo) {
+function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
+  const algorithm = algorithms.find((item) => item.id === params.algorithm);
+  const solver = params.algorithm === "quantitative"
+    ? algorithms.find((item) => item.id === params.reconstruction)
+    : undefined;
   return Object.entries(params)
     .filter(([key, value]) => key !== "algorithm" && value != null)
     .map(([key, value]) => {
-      const field = algorithm?.fields.find((field) => field.key === key);
+      const field = algorithm?.fields.find((field) => field.key === key)
+        ?? solver?.fields.find((field) => field.key === key);
       return {
         label: field?.title ?? formatParamLabel(key),
-        value: field?.enum ? optionLabel(String(value)) : String(value),
+        value: key === "reconstruction" && solver
+          ? solver.name
+          : field?.option_labels?.[String(value)] ?? (field?.enum ? optionLabel(String(value)) : String(value)),
       };
     });
 }
@@ -88,7 +95,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
   const algorithmInfo = algorithms.find((alg) => alg.id === job.algorithm);
   const algorithmName = algorithmInfo?.name ?? job.algorithm;
   const algorithmDescription = algorithmInfo?.description;
-  const paramRows = describeParams(job.params, algorithmInfo);
+  const paramRows = describeParams(job.params, algorithms);
 
   const date = new Date(job.created_at);
   const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -313,7 +320,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
           </div>
         ) : isActive(job) ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--color-muted-foreground)] gap-2">
-            {job.iteration != null && "iterations" in job.params ? (
+            {job.iteration != null && "iterations" in job.params && typeof job.params.iterations === "number" ? (
               <progress aria-label="Reconstruction iterations" className="w-56 h-2 accent-primary" value={job.iteration} max={job.params.iterations} />
             ) : (
               <Loader2 className="h-6 w-6 animate-spin" />

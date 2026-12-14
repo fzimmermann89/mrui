@@ -298,7 +298,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
         };
@@ -491,7 +491,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**
@@ -662,6 +662,14 @@ export interface components {
             maximum?: number | null;
             /** Enum */
             enum?: string[] | null;
+            /** Option Labels */
+            option_labels?: {
+                [key: string]: string;
+            } | null;
+            /** Option Fields */
+            option_fields?: {
+                [key: string]: string[];
+            } | null;
         };
         /** QuantitativeParams */
         QuantitativeParams: {
@@ -709,36 +717,11 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
-             * Density compensation
-             * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
-             * @default voronoi
+             * Image reconstruction
+             * @default direct_reconstruction
              * @enum {string}
              */
-            dcf: "voronoi" | "pipe";
-            /**
-             * Pipe–Menon iterations
-             * @description More iterations refine density weights and increase preprocessing time.
-             * @default 10
-             */
-            dcf_iterations: number;
-            /**
-             * Regularization (λ)
-             * @description Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.
-             * @default 0.01
-             */
-            regularization: number;
-            /**
-             * Iterations
-             * @description Maximum number of solver steps. More steps can improve convergence but take longer.
-             * @default 10
-             */
-            iterations: number;
-            /**
-             * Reconstruction
-             * @default direct
-             * @enum {string}
-             */
-            reconstruction: "direct" | "sense";
+            reconstruction: "direct_reconstruction" | "sense" | "wavelet" | "grappa" | "tv" | "tgv" | "low_rank" | "snraware";
             /**
              * Signal Model
              * @default t2
@@ -801,6 +784,8 @@ export interface components {
              * @default 1.5
              */
             molli_c: number;
+        } & {
+            [key: string]: unknown;
         };
         /** SenseParams */
         SenseParams: {

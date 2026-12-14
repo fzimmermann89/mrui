@@ -1,4 +1,5 @@
 import json
+import os
 import runpy
 from io import BytesIO
 from pathlib import Path
@@ -21,6 +22,7 @@ from mr2.data import (
 from mr2.data.AcqInfo import AcqIdx, AcqInfo
 from mr2.data.IHeader import ImageIdx
 
+from mrui.algorithms.images import IMAGES_BY_ID
 from mrui.algorithms.low_rank import LowRankAlgorithm, LowRankParams
 from mrui.algorithms.quantitative import (
     QuantitativeAlgorithm,
@@ -306,8 +308,14 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
         np.testing.assert_allclose(actual, expected.numpy(), rtol=1e-6)
 
 
-@pytest.mark.parametrize("reconstruction", ["direct", "sense"])
+@pytest.mark.parametrize("reconstruction", IMAGES_BY_ID)
 def test_mapping_job(tmp_path, settings, monkeypatch, measurement, reconstruction):
+    if reconstruction == "snraware" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
+        pytest.skip("Set MRUI_SNRAWARE_WEIGHTS to test with a local checkpoint")
+    solver = IMAGES_BY_ID[reconstruction]
+    options = (
+        {"iterations": 2} if "iterations" in solver.params_model.model_fields else {}
+    )
     times = torch.tensor([0.01, 0.04, 0.08, 0.12])
     measurement.header.te = times.tolist()
     measurement.header.acq_info.idx.contrast = torch.arange(4).view(-1, 1, 1, 1, 1)
@@ -326,7 +334,7 @@ def test_mapping_job(tmp_path, settings, monkeypatch, measurement, reconstructio
                 decay_max_ms=120,
                 samples=9,
                 spacing="linear",
-                iterations=2,
+                **options,
             )
         ),
         settings=settings,
@@ -336,8 +344,10 @@ def test_mapping_job(tmp_path, settings, monkeypatch, measurement, reconstructio
     result = results.download_job_result(job.id, DownloadFormat.H5, settings)
     image = IData.from_file(result.path)
     assert image.shape == (3, 1, 1, 16, 16)
-    torch.testing.assert_close(image.data[0], torch.full_like(image.data[0], 80))
-    assert image.data[2].max() < 1e-4
+    assert image.data.isfinite().all() and image.data[1].max() > 0
+    if reconstruction in ("direct_reconstruction", "sense"):
+        torch.testing.assert_close(image.data[0], torch.full_like(image.data[0], 80))
+        assert image.data[2].max() < 1e-4
     stats = results.get_window_stats(job.id, "0", settings)
     assert stats.batch_labels == ["Map"]
     assert stats.map_labels == [
@@ -415,7 +425,7 @@ def test_mapping_times(measurement):
     )
     with pytest.raises(ValueError, match="ordered contrast"):
         acquisition_times(measurement, QuantitativeParams())
-    for invalid in ("10,20", "10,nan,20", "10,-20,30", "10,20,10"):
+    for invalid in ("10,20", "10,nan,20", "10,-20,30", "10,10,10"):
         with pytest.raises(ValueError, match="distinct"):
             acquisition_times(measurement, QuantitativeParams(times_ms=invalid))
     times = acquisition_times(measurement, QuantitativeParams(times_ms="30,10,20"))
@@ -456,3 +466,37 @@ def test_mapping_rejects_mixed_positions_and_uncombined_phase(measurement):
     measurement.header.acq_info.position.z = torch.arange(3.0).view(-1, 1, 1, 1, 1)
     with pytest.raises(ValueError, match="positions"):
         QuantitativeAlgorithm().run(measurement, params)
+
+
+def test_mapping_solver_settings():
+    for name, solver in IMAGES_BY_ID.items():
+        params = QuantitativeParams(reconstruction=name)
+        assert params.image_settings() == solver.params_model()
+        assert (
+            QuantitativeAlgorithm().requires_calibration(params)
+            == solver.needs_calibration
+        )
+    for invalid in (
+        {"reconstruction": "quantitative"},
+        {"reconstruction": "grappa", "kernel_radius": 7},
+        {"reconstruction": "tv", "kernel_radius": 2},
+        {"signal_model": "unknown"},
+    ):
+        with pytest.raises(ValueError):
+            QuantitativeParams.model_validate(invalid)
+    params = QuantitativeParams(
+        reconstruction="low_rank", series_dim=1, mode="local", stride=2
+    )
+    assert params.image_settings() == LowRankParams(
+        series_dim=1, mode="local", stride=2
+    )
+
+
+def test_t2_preparation_repeats(measurement):
+    measurement.data = measurement.data.expand(6, -1, -1, -1, -1)
+    measurement.header.acq_info.idx.set = torch.arange(6).view(-1, 1, 1, 1, 1)
+    params = QuantitativeParams(times_ms="0,25,55,0,25,60")
+    torch.testing.assert_close(
+        acquisition_times(measurement, params),
+        torch.tensor([0.0, 0.025, 0.055, 0.0, 0.025, 0.060]),
+    )

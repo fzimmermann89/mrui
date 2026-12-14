@@ -49,7 +49,9 @@ or upload a separate noise file.
 
 ### Map relaxation times
 
-Choose **Quantitative mapping**, then Direct or CG-SENSE. Select T2 or T2* decay,
+Choose **Quantitative mapping** and select any image reconstruction. Its usual
+settings appear below the selector. Low rank uses the same series axis as the fit.
+Select T2 or T2* decay,
 T1 inversion recovery, T1 saturation recovery or MOLLI with a fixed correction factor.
 Set the series axis and enter comma-separated times in milliseconds in frame order.
 For ordered contrast indices starting at zero, leave the field blank to use TE for
@@ -61,6 +63,17 @@ Complex matching needs stable phase across frames and a single coil or shared
 sensitivity maps. The series axis becomes three maps in order of relaxation time
 (ms), amplitude magnitude (arbitrary units) and relative residual (error norm
 divided by signal norm). Zero-signal voxels are zero in all three maps.
+
+For the [Free.Max knee dataset](https://zenodo.org/records/20516472), extract
+the raw files from `Subject11.zip`. Use the published times in set order, including
+repeated preparation times. The MOLLI header contains only the last inversion delay.
+
+| Scan | Signal model | Times (ms) |
+| --- | --- | --- |
+| `t1map_MOLLI_Left.mrd` | T1 MOLLI | `100,1100,2100,3100,180,1180,2180,260,1260,340,1340` |
+| `t2map_trufi_Left.mrd` | T2 decay | `0,25,55,0,25,60` |
+
+MRui holds MOLLI c fixed. The vendor fits three parameters, so the maps can differ.
 
 ### Compare results
 
@@ -96,8 +109,14 @@ For live frontend updates, install Node.js and run `npm ci --prefix frontend`, t
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
-[ALGORITHMS](mrui/algorithms/__init__.py). Keep each method and its settings in one file under
+[IMAGE_ALGORITHMS](mrui/algorithms/images.py). This makes it available both on its own and
+for mapping. Keep each method and its settings in one file under
 `mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+
+**Add a signal model** to [SIGNAL_MODELS](mrui/algorithms/quantitative.py).
+Each entry specifies the MRtwo model, display name, output parameter, timing source,
+grid and any fixed settings between amplitude and relaxation time. Add new fixed
+settings to `QuantitativeParams`. The form uses the same registry.
 
 MRui builds the settings form from Pydantic fields.
 See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.

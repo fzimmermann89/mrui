@@ -83,7 +83,7 @@ class LowRankAlgorithm(ReconstructionAlgorithm[LowRankParams]):
 
         reconstruction = LowRankReconstruction(
             kdata,
-            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
             dcf=density_weights(kdata, params),
             series_dim=axis,
             regularization_weight=params.regularization,

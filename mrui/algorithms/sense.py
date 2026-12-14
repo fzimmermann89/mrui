@@ -1,5 +1,6 @@
 from typing import Literal
 
+from mr2.algorithms.reconstruction import RegularizedIterativeSENSEReconstruction
 from mr2.data import IData, KData
 from pydantic import Field
 
@@ -7,11 +8,13 @@ from mrui.reconstruction.base import (
     DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionContext,
+    coil_sensitivities,
+    density_weights,
 )
-from mrui.reconstruction.image import reconstruct_images
 
 
-class SenseSettings(DensityCompensationParams, frozen=True):
+class SenseParams(DensityCompensationParams, frozen=True):
+    algorithm: Literal["sense"] = "sense"
     regularization: float = Field(
         default=0.01,
         title="Regularization (λ)",
@@ -26,10 +29,6 @@ class SenseSettings(DensityCompensationParams, frozen=True):
     )
 
 
-class SenseParams(SenseSettings, frozen=True):
-    algorithm: Literal["sense"] = "sense"
-
-
 class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
     name = "Iterative SENSE"
     description = "Uses Tikhonov regularization to control noise amplification."
@@ -41,10 +40,11 @@ class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
         params: SenseParams,
         context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
-        return reconstruct_images(
+        reconstruction = RegularizedIterativeSENSEReconstruction(
             kdata,
-            params,
-            context,
-            iterations=params.iterations,
-            regularization=params.regularization,
+            dcf=density_weights(kdata, params),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
+            n_iterations=params.iterations,
+            regularization_weight=kdata.data.real.new_tensor(params.regularization),
         )
+        return reconstruction.to(kdata.data.device)(kdata)
