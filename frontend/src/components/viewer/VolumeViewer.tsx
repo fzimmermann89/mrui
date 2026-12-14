@@ -56,7 +56,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const spacing = stats.data?.spacing ?? [1, 1, 1];
 
   const linked = view === "linked";
-  const mapAxis = labels.indexOf("Map");
+  const mapAxis = job.params.algorithm === "quantitative" ? job.params.series_dim : -1;
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
   const scrollBatch = !is3D && stackAxis < 0 && mapAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
@@ -268,15 +268,15 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           onHelp={() => setHelp(true)}
         >
           {mapAxis >= 0 ? (
-            <Hint text="Choose the fitted relaxation time, amplitude or relative residual.">
+            <Hint text="Choose a fitted parameter, amplitude or relative residual.">
               <select
                 aria-label="Parameter map"
                 className="bg-[var(--color-background)] text-xs py-1"
                 value={batch[mapAxis]}
                 onChange={(event) => changeBatch(mapAxis, Number(event.target.value))}
               >
-                {stats.data?.map_labels.map((label, index) => (
-                  <option key={label} value={index}>{label}</option>
+                {Array.from({ length: batchDims[mapAxis] }, (_, index) => (
+                  <option key={index} value={index}>{stats.data?.map_labels[index] ?? `Map ${index + 1}`}</option>
                 ))}
               </select>
             </Hint>
@@ -356,6 +356,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
       </div>
       {help && (
         <ViewerHelp
+          isMap={mapAxis >= 0}
           hasSlices={hasSlices}
           hasFrames={frameAxis >= 0}
           mode={is3D ? "volume" : "image"}

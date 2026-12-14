@@ -515,10 +515,9 @@ def test_mapping_solver_settings():
         assert shared - AlgorithmParamsBase.model_fields.keys() <= {"series_dim"}
         params = QuantitativeParams(reconstruction=name)
         assert params.image_settings() == solver.params_model()
-        assert (
-            QuantitativeAlgorithm().requires_calibration(params)
-            == solver.needs_calibration
-        )
+        assert QuantitativeAlgorithm().requires_calibration(
+            params
+        ) == solver.requires_calibration(params.image_settings())
     for invalid in (
         {"reconstruction": "direct"},
         {"reconstruction": "quantitative"},
@@ -581,24 +580,6 @@ def test_mapping_rejects_bad_times_at_submission(settings, times):
     assert exc.value.status_code == 422
 
 
-def test_mapping_saved_flat_settings():
-    params = QuantitativeParams.model_validate(
-        dict(
-            signal_model="molli",
-            decay_min_ms=600,
-            decay_max_ms=None,
-            t1_min_ms=200,
-            t1_max_ms=3000,
-            samples=128,
-            spacing="linear",
-            molli_c=1.2,
-        )
-    )
-    assert params.signal_model == MOLLIParams(
-        t1=Grid(minimum=200, maximum=3000, samples=128, spacing="linear"), c=1.2
-    )
-
-
 def test_mapping_grid_validation():
     with pytest.raises(ValueError, match="minimum"):
         Grid(minimum=5000, maximum=100)
@@ -632,12 +613,18 @@ def test_molli_parameters(matching):
         assert maps[-1].max() < 1e-5
 
 
-def test_mapping_mcp_change_solver(monkeypatch):
+@pytest.mark.parametrize("target", ["tv", "direct_reconstruction"])
+def test_mapping_mcp_change_solver(monkeypatch, target):
     pytest.importorskip("mcp")
     from mrui import mcp_server
 
     source = QuantitativeParams(
-        reconstruction="sense", iterations=2, times_ms="10,20", compressed_coils=4
+        reconstruction="sense",
+        iterations=2,
+        times_ms="10,20",
+        compressed_coils=4,
+        dcf="pipe",
+        dcf_iterations=7,
     )
     monkeypatch.setattr(
         mcp_server,
@@ -654,11 +641,16 @@ def test_mapping_mcp_change_solver(monkeypatch):
 
     def submit(url, data):
         params = QuantitativeParams.model_validate_json(data["params"])
+        shared = (
+            {"dcf": "pipe", "dcf_iterations": 7}
+            if target == "direct_reconstruction"
+            else {}
+        )
         assert params == QuantitativeParams(
-            reconstruction="tv", times_ms="10,20", compressed_coils=4
+            reconstruction=target, times_ms="10,20", compressed_coils=4, **shared
         )
         return {"job": {}}
 
     monkeypatch.setattr(mcp_server.api, "post", submit)
     monkeypatch.setattr(mcp_server, "_response", lambda response: response)
-    mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": "tv"})
+    mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": target})

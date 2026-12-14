@@ -74,10 +74,6 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
         name = values.get("reconstruction", "direct_reconstruction")
         if not isinstance(name, str) or name not in IMAGES_BY_ID:
             raise ValueError("Choose a registered image reconstruction")
-        # Read jobs saved before per-model grids were introduced.
-        if isinstance(values.get("signal_model"), str) and "samples" in values:
-            values = cls.upgrade_signal_settings(values.copy())
-
         # Only the selected solver may supply extra fields in the flat job settings.
         model = IMAGES_BY_ID[name].params_model
         options = {
@@ -88,26 +84,6 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
         }
         settings = model.model_validate(options)
         return {**values, **settings.model_dump(exclude={"algorithm"})}
-
-    @staticmethod
-    def upgrade_signal_settings(values: dict) -> dict:
-        name = values["signal_model"]
-        signal = {"model": name}
-        decay = name in ("t2", "t2star")
-        prefix = "decay" if decay else "t1"
-        signal["decay_constant" if decay else "t1"] = {
-            "minimum": values.get(f"{prefix}_min_ms"),
-            "maximum": values.get(f"{prefix}_max_ms"),
-            "samples": values.pop("samples"),
-            "spacing": values.pop("spacing", "logarithmic"),
-        }
-        for key in ("decay_min_ms", "decay_max_ms", "t1_min_ms", "t1_max_ms"):
-            values.pop(key, None)
-        c = values.pop("molli_c", None)
-        if name == "molli" and c is not None:
-            signal["c"] = c
-        values["signal_model"] = signal
-        return values
 
     def image_settings(self) -> AlgorithmParamsBase:
         model = IMAGES_BY_ID[self.reconstruction].params_model
@@ -274,7 +250,9 @@ class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
     params_model = QuantitativeParams
 
     def requires_calibration(self, params: QuantitativeParams) -> bool:
-        return IMAGES_BY_ID[params.reconstruction].needs_calibration
+        return IMAGES_BY_ID[params.reconstruction].requires_calibration(
+            params.image_settings()
+        )
 
     def run(
         self,

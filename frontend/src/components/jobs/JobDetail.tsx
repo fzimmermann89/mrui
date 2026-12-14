@@ -15,7 +15,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
-import type { AlgorithmInfo, AlgorithmParams, Job } from "@/types";
+import type { AlgorithmInfo, AlgorithmParams, Job, SignalModel } from "@/types";
 
 interface JobDetailProps {
   jobId: string;
@@ -24,6 +24,20 @@ interface JobDetailProps {
 
 function formatParamLabel(key: string): string {
   return key.replace(/_/g, " ").replace(/^\w/, (char) => char.toUpperCase());
+}
+
+function describeSignal({ model, ...values }: SignalModel, algorithm?: AlgorithmInfo) {
+  const signal = algorithm?.signal_models.find((item) => item.model === model);
+  const rows = [{ label: "Signal model", value: signal?.label ?? model }];
+  for (const [key, value] of Object.entries(values)) {
+    const field = signal?.parameters.find((item) => item.key === key);
+    rows.push({
+      label: field?.title ?? key,
+      value: typeof value === "number" ? String(value)
+        : `${value.minimum}–${value.maximum}, ${value.samples} ${value.spacing}`,
+    });
+  }
+  return rows;
 }
 
 function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
@@ -36,6 +50,7 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
     .map(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
         ?? solver?.fields.find((field) => field.key === key);
+      if (key === "times_ms" && !String(value).trim()) return { label: "Acquisition times", value: "From header" };
       return {
         label: field?.title ?? formatParamLabel(key),
         value: key === "reconstruction" && solver
@@ -43,19 +58,7 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
           : field?.enum ? optionLabel(String(value)) : String(value),
       };
     });
-  if (params.algorithm === "quantitative") {
-    const { model, ...values } = params.signal_model;
-    const signal = algorithm?.signal_models.find((item) => item.model === model);
-    rows.push({ label: "Signal model", value: signal?.label ?? model });
-    for (const [key, value] of Object.entries(values)) {
-      const field = signal?.parameters.find((item) => item.key === key);
-      rows.push({
-        label: field?.title ?? key,
-        value: typeof value === "number" ? String(value)
-          : `${value.minimum}–${value.maximum}, ${value.samples} ${value.spacing}`,
-      });
-    }
-  }
+  if (params.algorithm === "quantitative") rows.push(...describeSignal(params.signal_model, algorithm));
   return rows;
 }
 

@@ -58,15 +58,18 @@ def reconstruct_again(
     settings.pop("pulseq_filename", None)
     solver = (params or {}).get("reconstruction")
     if (
-        algorithm == "quantitative"
+        settings
+        and algorithm == "quantitative"
         and solver
         and solver != settings.get("reconstruction")
     ):
-        # Keep mapping and preprocessing values, then let the new solver supply its defaults.
-        mapping = next(
-            item for item in list_algorithms()["algorithms"] if item["id"] == algorithm
-        )
-        keep = {"signal_model", *(field["key"] for field in mapping["fields"])}
+        # Match the form: keep mapping settings and shared fields supported by the new solver.
+        keep = {"signal_model"}
+        for item in list_algorithms()["algorithms"]:
+            if item["id"] == algorithm:
+                keep.update(field["key"] for field in item["fields"])
+            elif item["id"] == solver:
+                keep.update(field["key"] for field in item["fields"] if field["shared"])
         settings = {key: value for key, value in settings.items() if key in keep}
     settings.update(params or {})
     response = api.post(

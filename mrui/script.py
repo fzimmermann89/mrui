@@ -14,12 +14,11 @@ from mrui.reconstruction import base, preprocessing
 
 
 def _settings(job: Job) -> str:
-    exclude = {"algorithm"}
+    # Keep nested signal settings as constructors in the generated Python.
+    values = dict(job.params)
+    del values["algorithm"]
     if isinstance(job.params, QuantitativeParams):
-        exclude.add("reconstruction")
-    values = job.params.model_dump(mode="json", exclude=exclude)
-    if isinstance(job.params, QuantitativeParams):
-        values["signal_model"] = job.params.signal_model
+        del values["reconstruction"]
     values["trajectory_calculator"] = job.encoding.trajectory
     values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [
@@ -51,8 +50,9 @@ def _definitions(source: str, nodes: list[ast.stmt]):
 
 def reconstruction_script(job: Job) -> str:
     mapping = job.params if isinstance(job.params, QuantitativeParams) else None
-    algorithm = get_algorithm(mapping.reconstruction if mapping else job.algorithm)
-    cls = type(algorithm)
+    algorithm = get_algorithm(job.algorithm)
+    image_algorithm = get_algorithm(mapping.reconstruction) if mapping else algorithm
+    cls = type(image_algorithm)
     solver = sys.modules[cls.__module__]
     sections = [getsource(base.ReconstructionContext)]
     helpers = []
@@ -117,13 +117,13 @@ def reconstruction_script(job: Job) -> str:
         settings,
         {runner},
         encoding=Encoding(settings.trajectory_calculator, settings.embedded_calibration),
-        needs_calibration={algorithm.needs_calibration},
+        needs_calibration={algorithm.requires_calibration(job.params)},
     )
     image.save_as_mr2(output)""")
 
     # Rename parameter types without changing comments, literals or uploaded names.
     body = "\n\n\n".join(section.rstrip() for section in sections)
-    models = (*type(job.params).__mro__, *algorithm.params_model.__mro__)
+    models = (*type(job.params).__mro__, *image_algorithm.params_model.__mro__)
     types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
     types.add("ParamsT")
     body = tokenize.untokenize(

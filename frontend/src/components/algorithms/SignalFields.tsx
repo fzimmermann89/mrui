@@ -10,7 +10,8 @@ export function SignalFields({ mapping, renderField }: Props) {
   const { setValue, unregister } = useFormContext();
   const values = useWatch({ name: "params.signal_model" });
   const signal = mapping.signal_models.find(({ model }) => model === values?.model);
-  const fitted = signal?.parameters.filter(({ key }) => typeof values[key] === "object").length;
+  const isGrid = (key: string) => values[key] != null && typeof values[key] === "object";
+  const fitted = signal?.parameters.filter(({ key }) => isGrid(key)).length;
 
   function changeModel(model: string) {
     const next = mapping.signal_models.find((item) => item.model === model);
@@ -35,11 +36,17 @@ export function SignalFields({ mapping, renderField }: Props) {
       </div>
       {signal?.parameters.map(({ key, title, description, grid, fixed }) => {
         const path = `signal_model.${key}`;
-        const fit = typeof values[key] === "object";
+        const fit = isGrid(key);
+        const switchable = grid && fixed != null;
+        const modeId = `params.${path}.mode`;
         return (
           <fieldset key={`${signal.model}.${key}`} className="col-span-full grid grid-cols-subgrid gap-y-3">
-            <legend className="text-sm font-medium">{title}</legend>
-            {grid && fixed != null && (
+            <legend className="text-sm font-medium">
+              <SettingLabel htmlFor={switchable ? modeId : `params.${path}${fit ? ".minimum" : ""}`} hint={description}>
+                {title}
+              </SettingLabel>
+            </legend>
+            {switchable && (
               <div className="col-span-full">
                 <Select
                   value={fit ? "fit" : "fixed"}
@@ -48,7 +55,7 @@ export function SignalFields({ mapping, renderField }: Props) {
                     setValue(`params.${path}`, mode === "fit" ? grid : fixed, { shouldDirty: true });
                   }}
                 >
-                  <SelectTrigger aria-label={`${title} mode`}><SelectValue /></SelectTrigger>
+                  <SelectTrigger id={modeId} aria-label={`${title} mode`}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="fit">Fit on grid</SelectItem>
                     <SelectItem value="fixed" disabled={fit && fitted === 1}>Fixed value</SelectItem>
@@ -57,7 +64,7 @@ export function SignalFields({ mapping, renderField }: Props) {
               </div>
             )}
             {fit ? mapping.grid_fields.map((field) => renderField({ ...field, key: `${path}.${field.key}` }))
-              : renderField({ key: path, shared: false, type: "number", title: "Fixed value", description })}
+              : renderField({ key: path, shared: false, type: "number", title: "Fixed value" })}
           </fieldset>
         );
       })}

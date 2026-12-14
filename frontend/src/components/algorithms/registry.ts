@@ -5,6 +5,7 @@ import { QuantitativeForm } from "./QuantitativeForm";
 
 // Only algorithms with custom settings need an entry here.
 export type CustomFormProps = {
+  algorithm: AlgorithmInfo;
   algorithms: AlgorithmInfo[];
   fields: AlgorithmInfo["fields"];
   renderField: (field: AlgorithmInfo["fields"][number]) => ReactNode;

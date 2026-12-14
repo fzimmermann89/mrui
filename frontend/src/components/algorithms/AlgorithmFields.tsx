@@ -79,7 +79,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
           {CustomForm ? (
-            <CustomForm algorithms={algorithms} fields={specific} renderField={renderField} />
+            <CustomForm algorithm={algorithm} algorithms={algorithms} fields={specific} renderField={renderField} />
           ) : specific.map(renderField)}
         </div>
       )}

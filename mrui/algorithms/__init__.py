@@ -6,13 +6,13 @@ from pydantic import Field, TypeAdapter
 
 from mrui.algorithms.images import IMAGE_ALGORITHMS
 from mrui.algorithms.quantitative import QuantitativeAlgorithm
-from mrui.reconstruction.base import AlgorithmParamsBase
+from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionAlgorithm
 
 ALGORITHMS = (*IMAGE_ALGORITHMS, QuantitativeAlgorithm())
 _BY_ID = {algorithm.id: algorithm for algorithm in ALGORITHMS}
 
 
-def get_algorithm(algorithm_id: str):
+def get_algorithm(algorithm_id: str) -> ReconstructionAlgorithm:
     return _BY_ID[algorithm_id]
 
 
