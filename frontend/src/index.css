@@ -104,8 +104,13 @@ body {
 .theme-toggle:hover { background: var(--color-muted); color: var(--color-foreground); }
 .theme-toggle svg { width: 1rem; height: 1rem; }
 
-/* Keep the viewer controls anchored as job names and available axes change. */
-.job-meta { width: clamp(10rem, 19cqw, 21rem); }
+/* Give job details spare room without moving the controls for each filename. */
+@container job (width >= 880px) {
+  .job-header { flex-wrap: nowrap; }
+  .job-meta { flex: 3 0 clamp(10rem, 19cqw, 21rem); max-width: 40cqw; }
+  .job-meta h2 { flex-shrink: 4; }
+  .viewer-toolbar { flex-basis: max-content; }
+}
 .job-actions button { flex-shrink: 0; }
 @container job (width < 1350px) {
   .job-actions .tablet-up { display: none; }

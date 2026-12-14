@@ -145,7 +145,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
         )}
       </div>
       {job.input_available && (
-        <div className="flex rounded bg-[var(--color-muted)] p-0.5">
+        <div className="flex shrink-0 rounded bg-[var(--color-muted)] p-0.5">
           {[false, true].map((kspace) => (
             <button
               key={String(kspace)}
