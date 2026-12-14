@@ -55,7 +55,7 @@ class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
                 (zero, symmetric),
             )
         )
-        fidelity = 0.5 * L2NormSquared(target=kdata.data)
+        fidelity = L2NormSquared(target=kdata.data)
         first_order = L21Norm(group_dim=0, weight=weight)
         second_order = L21Norm(
             group_dim=(0, 1), weight=weight * params.second_order_ratio

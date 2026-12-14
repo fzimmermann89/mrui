@@ -20,6 +20,7 @@ from mr2.data import (
 from mr2.data.AcqInfo import AcqIdx, AcqInfo
 from mr2.data.IHeader import ImageIdx
 
+from mrui.algorithms.low_rank import LowRankAlgorithm, LowRankParams
 from mrui.api import jobs, kspace, results
 from mrui.api.algorithms import list_algorithms
 from mrui.deps import get_huey
@@ -115,6 +116,19 @@ def test_job_roundtrip(
     torch.testing.assert_close(
         IData.from_file(tmp_path / "reconstruction.h5").data, image.data
     )
+
+
+@pytest.mark.parametrize("mode", ["global", "local"])
+def test_low_rank_keeps_slices_separate(measurement, mode):
+    measurement.data = torch.randn(6, 2, 1, 16, 16, dtype=torch.complex64)
+    idx = measurement.header.acq_info.idx
+    idx.slice = torch.tensor([0, 1, 0, 1, 0, 1]).view(6, 1, 1, 1, 1)
+    idx.contrast = torch.tensor([0, 0, 1, 1, 2, 2]).view(6, 1, 1, 1, 1)
+    params = LowRankParams(mode=mode, stride=4, iterations=2)
+    image = LowRankAlgorithm().run(measurement, params)
+    assert image.shape == (3, 2, 1, 1, 16, 16)
+    with pytest.raises(ValueError, match="different slices"):
+        LowRankAlgorithm().run(measurement, LowRankParams(series_dim=1))
 
 
 def test_downloads_and_raw_data(tmp_path, settings, monkeypatch, measurement):

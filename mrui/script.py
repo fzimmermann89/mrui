@@ -80,7 +80,6 @@ def reconstruction_script(job: Job) -> str:
         [
             getsource(base.Encoding),
             getsource(base.trajectory),
-            getsource(base._separate_slice_stacks),
             getsource(base.reconstruct),
         ]
     )

@@ -38,10 +38,8 @@ the defaults (regularization `0.005`, `60` iterations). The original result stay
 
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
-You can also try iterative SENSE, GRAPPA, TV, [TGV](https://github.com/fzimmermann89/mr2/blob/v0.261213/examples/scripts/tgv_reconstruction.py)
-or plug-and-play with SNRAware-small. To compare TV and TGV on the knee scan above,
-use **Reconstruct again** and change the algorithm. TGV lets you adjust the penalty
-on changes in slope with **Second-order weight ratio**.
+You can also try iterative SENSE, GRAPPA, TV, TGV or plug-and-play with SNRAware-small.
+**Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
 GRAPPA needs Cartesian data with enough calibration samples. SNRAware downloads and
 caches its weights on first use.
 
