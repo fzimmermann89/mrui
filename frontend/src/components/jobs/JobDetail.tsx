@@ -161,7 +161,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
           ))}
         </div>
       )}
-      {controls}
+      {controls ?? <div className="viewer-toolbar flex-1 min-w-0" />}
       <div className="job-actions ml-auto flex items-center gap-1 shrink-0">
         {hasResult && (
           <DropdownMenu>
