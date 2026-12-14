@@ -1,0 +1,57 @@
+import { useFormContext, useWatch } from "react-hook-form";
+import { SettingLabel } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlgorithmFields } from "./AlgorithmFields";
+import { SignalFields } from "./SignalFields";
+import type { CustomFormProps } from "./registry";
+
+export function QuantitativeForm({ algorithm: mapping, algorithms, fields, renderField }: CustomFormProps) {
+  const { getValues, setValue } = useFormContext();
+  const reconstruction = useWatch({ name: "params.reconstruction" });
+  const selector = fields.find(({ key }) => key === "reconstruction");
+  const solvers = algorithms.filter(({ id }) => selector?.enum?.includes(id));
+  const solver = solvers.find(({ id }) => id === reconstruction);
+  const mappingKeys = new Set(mapping.fields.map(({ key }) => key));
+  const solverFields = solver?.fields.filter(({ key }) => !mappingKeys.has(key)) ?? [];
+
+  function changeSolver(id: string) {
+    const next = solvers.find((item) => item.id === id);
+    if (!next || next === solver) return;
+    // Keep mapping and shared settings, but reset solver-specific values to their own defaults.
+    const params = { ...getValues("params") };
+    for (const { key, shared } of solverFields) {
+      if (!shared || !(key in next.default_params)) delete params[key];
+    }
+    setValue("params", { ...next.default_params, ...params, reconstruction: id }, { shouldDirty: true });
+  }
+
+  return (
+    <>
+      <div className="col-span-full space-y-1.5">
+        <SettingLabel htmlFor="params.reconstruction" hint={solver?.description}>
+          {selector?.title}
+        </SettingLabel>
+        <Select value={reconstruction} onValueChange={changeSolver}>
+          <SelectTrigger id="params.reconstruction"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {solvers.map(({ id, name }) => (
+              <SelectItem key={id} value={id}>{name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {solver && solverFields.length > 0 && (
+        <div className="col-span-full">
+          <AlgorithmFields
+            key={solver.id}
+            algorithms={algorithms}
+            algorithm={{ ...solver, fields: solverFields }}
+            embeddedTrajectory={false}
+          />
+        </div>
+      )}
+      {fields.filter(({ key }) => key !== "reconstruction").map(renderField)}
+      <SignalFields mapping={mapping} renderField={renderField} />
+    </>
+  );
+}

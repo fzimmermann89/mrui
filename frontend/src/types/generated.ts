@@ -298,9 +298,19 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
+            /**
+             * Signal Models
+             * @default []
+             */
+            signal_models: components["schemas"]["SignalInfo"][];
+            /**
+             * Grid Fields
+             * @default []
+             */
+            grid_fields: components["schemas"]["ParameterField"][];
         };
         /**
          * AlgorithmsResponse
@@ -470,6 +480,24 @@ export interface components {
              */
             regularization: number;
         };
+        /** Grid */
+        Grid: {
+            /** Minimum */
+            minimum: number;
+            /** Maximum */
+            maximum: number;
+            /**
+             * Samples
+             * @default 256
+             */
+            samples: number;
+            /**
+             * Spacing
+             * @default logarithmic
+             * @enum {string}
+             */
+            spacing: "linear" | "logarithmic";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -479,6 +507,24 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /** InversionParams */
+        InversionParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "inversion";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
         };
         /**
          * Job
@@ -491,7 +537,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**
@@ -641,6 +687,30 @@ export interface components {
              */
             iterations: number;
         };
+        /** MOLLIParams */
+        MOLLIParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "molli";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"] | number;
+            /**
+             * MOLLI c (unitless)
+             * @description Correction factor c = B/A − 1. The model uses T1* = T1/c.
+             * @default 1.5
+             */
+            c: components["schemas"]["Grid"] | number;
+        };
         /** ParameterField */
         ParameterField: {
             /** Key */
@@ -662,6 +732,110 @@ export interface components {
             maximum?: number | null;
             /** Enum */
             enum?: string[] | null;
+        };
+        /** QuantitativeParams */
+        QuantitativeParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "quantitative";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
+             * @default walsh
+             * @enum {string}
+             */
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Image reconstruction
+             * @default direct_reconstruction
+             * @enum {string}
+             */
+            reconstruction: "direct_reconstruction" | "sense" | "wavelet" | "grappa" | "tv" | "tgv" | "low_rank" | "snraware";
+            /**
+             * Signal Model
+             * @default {
+             *       "model": "t2",
+             *       "decay_constant": {
+             *         "maximum": 500,
+             *         "minimum": 5,
+             *         "samples": 256,
+             *         "spacing": "logarithmic"
+             *       }
+             *     }
+             */
+            signal_model: components["schemas"]["T2Params"] | components["schemas"]["T2StarParams"] | components["schemas"]["InversionParams"] | components["schemas"]["SaturationParams"] | components["schemas"]["MOLLIParams"];
+            /**
+             * Matching
+             * @description Magnitude uses absolute signals. Complex assumes stable phase across frames and uses one coil reference.
+             * @default magnitude
+             * @enum {string}
+             */
+            matching: "magnitude" | "complex";
+            /**
+             * Series axis
+             * @description Zero-based time axis before coils and spatial dimensions. Complete 2D stacks separate into frames and slices.
+             * @default 0
+             */
+            series_dim: number;
+            /**
+             * Acquisition times (ms)
+             * @description Comma-separated times in frame order. Leave blank for header TE or TI in contrast order. Enter saturation times explicitly.
+             * @default
+             */
+            times_ms: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** SaturationParams */
+        SaturationParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "saturation";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
         };
         /** SenseParams */
         SenseParams: {
@@ -734,6 +908,29 @@ export interface components {
              */
             iterations: number;
         };
+        /** SignalInfo */
+        SignalInfo: {
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Parameters */
+            parameters: components["schemas"]["SignalParameter"][];
+        };
+        /** SignalParameter */
+        SignalParameter: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            grid: components["schemas"]["Grid"] | null;
+            /** Fixed */
+            fixed: number | null;
+            /** Fit */
+            fit: boolean;
+        };
         /** SnrAwareParams */
         SnrAwareParams: {
             /**
@@ -791,6 +988,42 @@ export interface components {
              * @default 2
              */
             noise_percent: number;
+        };
+        /** T2Params */
+        T2Params: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "t2";
+            /**
+             * T2 (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            decay_constant: components["schemas"]["Grid"];
+        };
+        /** T2StarParams */
+        T2StarParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "t2star";
+            /**
+             * T2* (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            decay_constant: components["schemas"]["Grid"];
         };
         /** TgvParams */
         TgvParams: {
@@ -1011,6 +1244,8 @@ export interface components {
             ];
             /** Batch Labels */
             batch_labels: string[];
+            /** Map Labels */
+            map_labels: string[];
         };
     };
     responses: never;

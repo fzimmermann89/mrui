@@ -7,10 +7,11 @@ import { customForms, optionLabel } from "./registry";
 
 interface Props {
   algorithm: AlgorithmInfo;
+  algorithms: AlgorithmInfo[];
   embeddedTrajectory: boolean;
 }
 
-export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
+export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
   const dcf = useWatch({ control, name: "params.dcf" });
@@ -77,7 +78,9 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
       {shared.map(renderField)}
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
-          {CustomForm ? <CustomForm fields={specific} renderField={renderField} /> : specific.map(renderField)}
+          {CustomForm ? (
+            <CustomForm algorithm={algorithm} algorithms={algorithms} fields={specific} renderField={renderField} />
+          ) : specific.map(renderField)}
         </div>
       )}
       {dcf === "pipe" && iterations && renderField(iterations)}

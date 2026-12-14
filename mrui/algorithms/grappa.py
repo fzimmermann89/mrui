@@ -50,6 +50,6 @@ class GrappaAlgorithm(ReconstructionAlgorithm[GrappaParams]):
             (context.calibration or kdata).acs(),
             kernel,
             regularization=params.regularization,
-            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
         )
         return recon(kdata)

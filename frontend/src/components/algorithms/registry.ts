@@ -1,14 +1,18 @@
 import type { ComponentType, ReactNode } from "react";
 import type { AlgorithmParams, AlgorithmInfo } from "@/types";
 import { LowRankForm } from "./LowRankForm";
+import { QuantitativeForm } from "./QuantitativeForm";
 
 // Only algorithms with custom settings need an entry here.
 export type CustomFormProps = {
+  algorithm: AlgorithmInfo;
+  algorithms: AlgorithmInfo[];
   fields: AlgorithmInfo["fields"];
   renderField: (field: AlgorithmInfo["fields"][number]) => ReactNode;
 };
 export const customForms: Partial<Record<AlgorithmParams["algorithm"], ComponentType<CustomFormProps>>> = {
   low_rank: LowRankForm,
+  quantitative: QuantitativeForm,
 };
 
 const optionLabels: Record<string, string> = {

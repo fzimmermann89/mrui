@@ -47,6 +47,35 @@ Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan
 or upload a separate noise file.
 
+### Map relaxation times
+
+Choose **Quantitative mapping** and select any image reconstruction. Its usual
+settings appear below the selector. Low rank uses the same series axis as the fit.
+Select T2 or T2* decay, T1 inversion recovery, T1 saturation recovery or MOLLI.
+MOLLI fixes the correction factor `c` at 1.5 by default. Choose **Fit on grid**
+for `c` to fit it alongside T1. You can then fix T1 to fit only `c`.
+Set the series axis and enter comma-separated times in milliseconds in frame order.
+For ordered contrast indices starting at zero, leave the field blank to use TE for
+decay or TI for inversion recovery and MOLLI. Always enter saturation times.
+
+Choose a linear or logarithmic grid for each fitted parameter. The product of
+the sample counts can be at most 65,536. Provide at least two distinct times
+for one fitted parameter and three for two.
+Magnitude matching uses absolute values for both measured and simulated signals.
+Complex matching needs stable phase across frames and a single coil or shared
+sensitivity maps. The series axis becomes a map axis with one map per fitted
+parameter, followed by amplitude magnitude (arbitrary units) and relative residual
+(error norm divided by signal norm). Zero-signal voxels are zero in every map.
+
+For the [Free.Max knee dataset](https://zenodo.org/records/20516472), extract
+the raw files from `Subject11.zip`. Use the published times in set order, including
+repeated preparation times. The MOLLI header contains only the last inversion delay.
+
+| Scan | Signal model | Times (ms) |
+| --- | --- | --- |
+| `t1map_MOLLI_Left.mrd` | T1 MOLLI | `100,1100,2100,3100,180,1180,2180,260,1260,340,1340` |
+| `t2map_trufi_Left.mrd` | T2 decay | `0,25,55,0,25,60` |
+
 ### Compare results
 
 Open **Compare** and choose the direct reconstruction. Both views share the slice
@@ -81,8 +110,21 @@ For live frontend updates, install Node.js and run `npm ci --prefix frontend`, t
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
-[ALGORITHMS](mrui/algorithms/__init__.py). Keep each method and its settings in one file under
+[IMAGE_ALGORITHMS](mrui/algorithms/images.py). This makes it available both on its own and
+for mapping. Keep each method and its settings in one file under
 `mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+
+**Add a signal model** in [signals.py](mrui/algorithms/signals.py). Subclass
+`SignalParams` and add the class to `SIGNAL_MODELS`. Give it a unique literal
+`model`, a display label, a timing source (`"te"`, `"ti"` or `None` for manual
+times) and an MRtwo operator. The matcher supplies amplitude as the first argument.
+Name other fields after the operator's keyword arguments. Field titles become map
+labels, so include units. The default `build` passes delays in milliseconds.
+
+Use a `Grid` for a fitted parameter or a number for a fixed one. To let users
+switch, follow `MOLLIParams` and declare both types. The field default selects
+the initial mode and `json_schema_extra` supplies the alternative grid or fixed
+value. The form, map order and exported script follow the model definition.
 
 MRui builds the settings form from Pydantic fields.
 See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.

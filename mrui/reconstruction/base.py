@@ -54,16 +54,6 @@ def read_encoding(path: Path, trajectory: str) -> Encoding:
     return Encoding(trajectory, embedded)
 
 
-def coil_sensitivities(method: str, kdata: KData) -> Callable | CsmData | None:
-    if method == "espirit":
-        return CsmData.from_kdata_espirit(kdata)
-    return {
-        "walsh": CsmData.from_idata_walsh,
-        "inati": CsmData.from_idata_inati,
-        "none": None,
-    }[method]
-
-
 class AlgorithmParamsBase(BaseModel, frozen=True):
     """Base class for algorithm parameter models."""
 
@@ -148,6 +138,35 @@ class ReconstructionContext:
 
     calibration: KData | None = None
     progress: Callable[[str, int | None], None] = lambda stage, iteration: None
+    csm_reference: tuple[slice, ...] | None = None
+
+
+def coil_sensitivities(
+    method: str, kdata: KData, context: ReconstructionContext
+) -> Callable | CsmData | None:
+    """Estimate coil maps per image or share a reference frame across a series."""
+    reference = context.csm_reference
+    if method == "espirit":
+        calibration = context.calibration or kdata
+        if reference:
+            # A separate calibration may already be shared across the series.
+            axis = len(reference) - 1
+            dim = axis - len(kdata.shape)
+            if calibration.shape[:-4] == kdata.shape[:-4]:
+                calibration = calibration[reference]
+            elif len(calibration.shape) >= -dim and calibration.shape[dim] != 1:
+                raise ValueError(
+                    "ESPIRiT calibration must share one reference across frames"
+                )
+        return CsmData.from_kdata_espirit(calibration)
+    if method == "none":
+        return None
+    estimate = {"walsh": CsmData.from_idata_walsh, "inati": CsmData.from_idata_inati}[
+        method
+    ]
+    if reference:
+        return lambda image: estimate(image[reference])
+    return estimate
 
 
 def trajectory(
@@ -225,6 +244,9 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     def id(self) -> str:
         return self.params_model.model_validate({}).algorithm
 
+    def requires_calibration(self, params: ParamsT) -> bool:
+        return self.needs_calibration
+
     def __call__(
         self,
         input_path: Path,
@@ -241,7 +263,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             self.run,
             encoding=encoding
             or read_encoding(input_path, params.trajectory_calculator),
-            needs_calibration=self.needs_calibration,
+            needs_calibration=self.requires_calibration(params),
             progress=progress,
         )
 

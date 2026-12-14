@@ -1,3 +1,5 @@
+import json
+import os
 import runpy
 from io import BytesIO
 from pathlib import Path
@@ -20,12 +22,21 @@ from mr2.data import (
 from mr2.data.AcqInfo import AcqIdx, AcqInfo
 from mr2.data.IHeader import ImageIdx
 
+from mrui.algorithms.images import IMAGES_BY_ID
 from mrui.algorithms.low_rank import LowRankAlgorithm, LowRankParams
+from mrui.algorithms.quantitative import (
+    QuantitativeAlgorithm,
+    QuantitativeParams,
+    acquisition_times,
+    match_signals,
+)
+from mrui.algorithms.signals import SIGNAL_MODELS, Grid, MOLLIParams, T2Params
 from mrui.api import jobs, kspace, results
 from mrui.api.algorithms import list_algorithms
 from mrui.deps import get_huey
 from mrui.job_status import JobStatus
 from mrui.models import DownloadFormat
+from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionContext
 from mrui.reconstruction.preprocessing import preprocess
 from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
@@ -45,6 +56,21 @@ def test_algorithm_fields():
     assert "iterations" not in {
         f.key for f in algorithms["direct_reconstruction"].fields
     }
+
+
+def test_signal_form_defaults():
+    mapping = next(
+        info for info in list_algorithms().algorithms if info.id == "quantitative"
+    )
+    assert {field.key for field in mapping.grid_fields} == Grid.model_fields.keys()
+    for info, cls in zip(mapping.signal_models, SIGNAL_MODELS, strict=True):
+        defaults = {p.key: p.grid if p.fit else p.fixed for p in info.parameters}
+        assert cls.model_validate({"model": info.model, **defaults}) == cls()
+    molli = next(info for info in mapping.signal_models if info.model == "molli")
+    t1, c = molli.parameters
+    assert t1.fit and t1.fixed is not None
+    assert not c.fit and c.grid is not None
+    assert MOLLIParams(t1=t1.fixed, c=c.grid).grids == {"c": c.grid}
 
 
 @pytest.fixture
@@ -270,7 +296,9 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
     image = IData(data=data, header=header)
     image.save_as_mr2(Path(settings.results_dir) / "volume.h5")
 
-    job = SimpleNamespace(id="volume", result_shape=list(image.shape))
+    job = SimpleNamespace(
+        id="volume", params=LowRankParams(), result_shape=list(image.shape)
+    )
     monkeypatch.setattr(results, "_load_finished_job", lambda *_: job)
     for axis, plane in enumerate(("yx", "zx", "zy")):
         response = results.get_job_slice("volume", plane, 1, "1", settings)
@@ -295,3 +323,334 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
         )
         actual = np.frombuffer(response.body, np.float32).reshape(expected.shape)
         np.testing.assert_allclose(actual, expected.numpy(), rtol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "reconstruction,joint",
+    [*((name, False) for name in IMAGES_BY_ID), ("direct_reconstruction", True)],
+)
+def test_mapping_job(
+    tmp_path, settings, monkeypatch, measurement, reconstruction, joint
+):
+    if reconstruction == "snraware" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
+        pytest.skip("Set MRUI_SNRAWARE_WEIGHTS to test with a local checkpoint")
+    solver = IMAGES_BY_ID[reconstruction]
+    options = (
+        {"iterations": 2} if "iterations" in solver.params_model.model_fields else {}
+    )
+    if joint:
+        signal = MOLLIParams(
+            t1=Grid(minimum=500, maximum=1500, samples=3, spacing="linear"),
+            c=Grid(minimum=1, maximum=2, samples=3, spacing="linear"),
+        )
+        times = torch.tensor([0.1, 0.4, 1.0, 3.0])
+        measurement.header.ti = times.tolist()
+        curve = 1 - 2.5 * torch.exp(-times * 1.5)
+        labels = ["T1 (ms)", "MOLLI c (unitless)"]
+    else:
+        signal = T2Params(
+            decay_constant=Grid(minimum=40, maximum=120, samples=9, spacing="linear")
+        )
+        times = torch.tensor([0.01, 0.04, 0.08, 0.12])
+        measurement.header.te = times.tolist()
+        curve = torch.exp(-times / 0.08)
+        labels = ["T2 (ms)"]
+    measurement.header.acq_info.idx.contrast = torch.arange(4).view(-1, 1, 1, 1, 1)
+    measurement.data = measurement.data * curve.view(-1, 1, 1, 1, 1)
+    source = tmp_path / "input.mr2"
+    measurement.save_as_mr2(source)
+    monkeypatch.setattr(get_huey(), "enqueue", lambda task: task.execute())
+    response = jobs.create_job(
+        file=UploadFile(source.open("rb"), filename=source.name),
+        algorithm="quantitative",
+        params=json.dumps(
+            dict(
+                reconstruction=reconstruction,
+                matching="complex",
+                signal_model=signal.model_dump(),
+                **options,
+            )
+        ),
+        settings=settings,
+    )
+    job = load_job(Path(settings.results_dir) / f"{response.job.id}.json")
+    assert job.status == JobStatus.FINISHED, job.error
+    result = results.download_job_result(job.id, DownloadFormat.H5, settings)
+    image = IData.from_file(result.path)
+    assert image.shape == (len(labels) + 2, 1, 1, 16, 16)
+    assert image.data.isfinite().all() and image.data[-2].max() > 0
+    if reconstruction in ("direct_reconstruction", "sense"):
+        for i, expected in enumerate([1000, 1.5] if joint else [80]):
+            torch.testing.assert_close(
+                image.data[i], torch.full_like(image.data[i], expected)
+            )
+        assert image.data[-1].max() < 1e-4
+    stats = results.get_window_stats(job.id, "0", settings)
+    assert stats.batch_labels == ["Map"]
+    assert stats.map_labels == [
+        *labels,
+        "Amplitude (a.u.)",
+        "Relative residual (unitless)",
+    ]
+    script = tmp_path / "reconstruct.py"
+    script.write_bytes(bytes(jobs.download_job_script(job.id, settings).body))
+    runpy.run_path(str(script), run_name="__main__")
+    torch.testing.assert_close(
+        IData.from_file(tmp_path / "reconstruction.h5").data, image.data
+    )
+
+
+@pytest.mark.parametrize("model", ["t2", "t2star", "inversion", "saturation", "molli"])
+@pytest.mark.parametrize("matching", ["complex", "magnitude"])
+def test_match_signals(model, matching):
+    decay = model in ("t2", "t2star")
+    grid = Grid(
+        minimum=10 if decay else 100,
+        maximum=400 if decay else 4000,
+        samples=40,
+        spacing="linear",
+    )
+    signal = {"model": model, "decay_constant" if decay else "t1": grid}
+    if model == "molli":
+        signal["c"] = 1.2
+    params = QuantitativeParams.model_validate(
+        dict(signal_model=signal, times_ms="10,50,100,500,1500,3000", matching=matching)
+    )
+    times = torch.tensor([0.01, 0.05, 0.1, 0.5, 1.5, 3.0])
+    if model in ("t2", "t2star"):
+        curve = torch.exp(-times / 0.08)
+        expected = 80
+    else:
+        expected = 1000
+        if model == "molli":
+            curve = 1 - 2.2 * torch.exp(-times * 1.2)
+        else:
+            curve = 1 - (2 if model == "inversion" else 1) * torch.exp(-times)
+    signals = curve[:, None] * torch.tensor([3 + 4j, 0])
+    maps = match_signals(signals, times, params)
+    torch.testing.assert_close(
+        maps, torch.tensor([[expected, 0], [5, 0], [0, 0.0]]), atol=1e-4, rtol=1e-5
+    )
+
+
+def test_mapping_series(measurement):
+    idx = measurement.header.acq_info.idx
+    idx.slice = torch.tensor([0, 1] * 4).view(-1, 1, 1, 1, 1)
+    idx.contrast = torch.arange(4).repeat_interleave(2).view(-1, 1, 1, 1, 1)
+    times = torch.tensor([10, 20, 40, 80])
+    decay = torch.exp(-times[:, None] / torch.tensor([40, 80]))
+    measurement.data = measurement.data * decay.view(-1, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        times_ms="10,20,40,80",
+        csm_algorithm="none",
+        signal_model=T2Params(
+            decay_constant=Grid(minimum=40, maximum=120, samples=3, spacing="linear")
+        ),
+    )
+    image = QuantitativeAlgorithm().run(measurement, params)
+    assert image.shape == (3, 2, 1, 1, 16, 16)
+    torch.testing.assert_close(
+        image.data[0],
+        torch.tensor([40.0, 80.0]).view(2, 1, 1, 1, 1).expand_as(image.data[0]),
+    )
+    with pytest.raises(ValueError, match="slices"):
+        QuantitativeAlgorithm().run(measurement, QuantitativeParams(series_dim=1))
+
+
+def test_mapping_times(measurement):
+    measurement.data = measurement.data.expand(3, -1, -1, -1, -1)
+    measurement.header.te = [0.01, 0.02, 0.03]
+    measurement.header.acq_info.idx.contrast = torch.tensor([2, 0, 1]).view(
+        -1, 1, 1, 1, 1
+    )
+    with pytest.raises(ValueError, match="ordered contrast"):
+        acquisition_times(measurement, QuantitativeParams())
+    with pytest.raises(ValueError, match="3 acquisition times"):
+        acquisition_times(measurement, QuantitativeParams(times_ms="10,20"))
+    times = acquisition_times(measurement, QuantitativeParams(times_ms="30,10,20"))
+    torch.testing.assert_close(times, torch.tensor([0.03, 0.01, 0.02]))
+
+
+def test_mapping_volume_batches(measurement):
+    matrix = SpatialDimension(z=4, y=16, x=16)
+    measurement.header.recon_matrix = measurement.header.encoding_matrix = matrix
+    measurement.traj.kz = torch.arange(-2, 2, dtype=torch.float32).view(1, 1, 4, 1, 1)
+    times = torch.tensor([10, 20, 40, 80])
+    decay = torch.exp(-times / 80)
+    measurement.data = torch.randn(
+        2, 1, 1, 4, 16, 16, dtype=torch.complex64
+    ) * decay.view(1, 4, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        series_dim=1,
+        times_ms="10,20,40,80",
+        csm_algorithm="none",
+        signal_model=T2Params(
+            decay_constant=Grid(minimum=40, maximum=120, samples=3, spacing="linear")
+        ),
+    )
+    image = QuantitativeAlgorithm().run(measurement, params)
+    assert image.shape == (2, 3, 1, 4, 16, 16)
+    torch.testing.assert_close(image.data[:, 0], torch.full_like(image.data[:, 0], 80))
+    assert image.header.resolution.z == pytest.approx(0.0025)
+
+
+def test_mapping_rejects_mixed_positions_and_uncombined_phase(measurement):
+    measurement.data = measurement.data.expand(3, -1, -1, -1, -1)
+    params = QuantitativeParams(times_ms="10,20,40", csm_algorithm="none")
+    with pytest.raises(ValueError, match="coil combination"):
+        QuantitativeAlgorithm().run(
+            measurement, params.model_copy(update={"matching": "complex"})
+        )
+    measurement.header.acq_info.position.z = torch.arange(3.0).view(-1, 1, 1, 1, 1)
+    with pytest.raises(ValueError, match="positions"):
+        QuantitativeAlgorithm().run(measurement, params)
+
+
+def test_mapping_solver_settings():
+    for name, solver in IMAGES_BY_ID.items():
+        shared = (
+            QuantitativeParams.model_fields.keys()
+            & solver.params_model.model_fields.keys()
+        )
+        assert shared - AlgorithmParamsBase.model_fields.keys() <= {"series_dim"}
+        params = QuantitativeParams(reconstruction=name)
+        assert params.image_settings() == solver.params_model()
+        assert QuantitativeAlgorithm().requires_calibration(
+            params
+        ) == solver.requires_calibration(params.image_settings())
+    for invalid in (
+        {"reconstruction": "direct"},
+        {"reconstruction": "quantitative"},
+        {"reconstruction": "grappa", "kernel_radius": 7},
+        {"reconstruction": "tv", "kernel_radius": 2},
+        {"signal_model": "unknown"},
+    ):
+        with pytest.raises(ValueError):
+            QuantitativeParams.model_validate(invalid)
+    params = QuantitativeParams(
+        reconstruction="low_rank", series_dim=1, mode="local", stride=2
+    )
+    assert params.image_settings() == LowRankParams(
+        series_dim=1, mode="local", stride=2
+    )
+
+
+def test_t2_preparation_repeats(measurement):
+    measurement.data = measurement.data.expand(6, -1, -1, -1, -1)
+    measurement.header.acq_info.idx.set = torch.arange(6).view(-1, 1, 1, 1, 1)
+    params = QuantitativeParams(times_ms="0,25,55,0,25,60")
+    torch.testing.assert_close(
+        acquisition_times(measurement, params),
+        torch.tensor([0.0, 0.025, 0.055, 0.0, 0.025, 0.060]),
+    )
+
+
+@pytest.mark.parametrize(
+    "solver, csm", [("direct_reconstruction", "espirit"), ("grappa", "walsh")]
+)
+def test_mapping_embedded_calibration(measurement, solver, csm):
+    idx = measurement.header.acq_info.idx
+    idx.slice = torch.tensor([0, 1] * 4).view(-1, 1, 1, 1, 1)
+    idx.contrast = torch.arange(4).repeat_interleave(2).view(-1, 1, 1, 1, 1)
+    measurement.data = measurement.data.repeat(8, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        reconstruction=solver,
+        times_ms="10,20,40,80",
+        matching="complex",
+        csm_algorithm=csm,
+    )
+    image = QuantitativeAlgorithm().run(
+        measurement, params, ReconstructionContext(calibration=measurement.clone())
+    )
+    assert image.shape == (3, 2, 1, 1, 16, 16)
+    assert image.data.isfinite().all()
+
+
+@pytest.mark.parametrize(
+    "times", ["10,20,", "1,,x", "10,nan,20", "10,-20,30", "10,10,10"]
+)
+def test_mapping_rejects_bad_times_at_submission(settings, times):
+    with pytest.raises(HTTPException, match="times") as exc:
+        jobs.create_job(
+            file=UploadFile(BytesIO(b""), filename="test.mrd"),
+            algorithm="quantitative",
+            params=json.dumps({"times_ms": times}),
+            settings=settings,
+        )
+    assert exc.value.status_code == 422
+
+
+def test_mapping_grid_validation():
+    with pytest.raises(ValueError, match="minimum"):
+        Grid(minimum=5000, maximum=100)
+    with pytest.raises(ValueError, match="saturation times"):
+        QuantitativeParams.model_validate({"signal_model": {"model": "saturation"}})
+    with pytest.raises(ValueError, match="at least one"):
+        MOLLIParams(t1=1000)
+    with pytest.raises(ValueError, match="combinations"):
+        MOLLIParams(c=Grid(minimum=1, maximum=2, samples=257))
+    with pytest.raises(ValueError, match="3 distinct"):
+        QuantitativeParams(
+            signal_model=MOLLIParams(c=Grid(minimum=1, maximum=2)), times_ms="10,20,10"
+        )
+
+
+@pytest.mark.parametrize("matching", ["complex", "magnitude"])
+def test_molli_parameters(matching):
+    times = torch.tensor([0.1, 0.3, 0.6, 1.2, 2.4])
+    c = torch.tensor([1.0, 1.5, 2.0]).repeat(1400)
+    curve = 1 - (1 + c) * torch.exp(-times[:, None] * c)
+    grid = Grid(minimum=1, maximum=2, samples=3, spacing="linear")
+    for t1 in (1000.0, Grid(minimum=500, maximum=1500, samples=3, spacing="linear")):
+        params = QuantitativeParams(
+            signal_model=MOLLIParams(t1=t1, c=grid), matching=matching
+        )
+        maps = match_signals(curve * (3 + 4j), times, params)
+        if isinstance(t1, Grid):
+            torch.testing.assert_close(maps[0], torch.full_like(c, 1000))
+        torch.testing.assert_close(maps[-3], c)
+        torch.testing.assert_close(maps[-2], torch.full_like(c, 5))
+        assert maps[-1].max() < 1e-5
+
+
+@pytest.mark.parametrize("target", ["tv", "direct_reconstruction"])
+def test_mapping_mcp_change_solver(monkeypatch, target):
+    pytest.importorskip("mcp")
+    from mrui import mcp_server
+
+    source = QuantitativeParams(
+        reconstruction="sense",
+        iterations=2,
+        times_ms="10,20",
+        compressed_coils=4,
+        dcf="pipe",
+        dcf_iterations=7,
+    )
+    monkeypatch.setattr(
+        mcp_server,
+        "job_status",
+        lambda _: {
+            "name": "map",
+            "algorithm": "quantitative",
+            "params": source.model_dump(),
+        },
+    )
+    monkeypatch.setattr(
+        mcp_server, "list_algorithms", lambda: list_algorithms().model_dump()
+    )
+
+    def submit(url, data):
+        params = QuantitativeParams.model_validate_json(data["params"])
+        shared = (
+            {"dcf": "pipe", "dcf_iterations": 7}
+            if target == "direct_reconstruction"
+            else {}
+        )
+        assert params == QuantitativeParams(
+            reconstruction=target, times_ms="10,20", compressed_coils=4, **shared
+        )
+        return {"job": {}}
+
+    monkeypatch.setattr(mcp_server.api, "post", submit)
+    monkeypatch.setattr(mcp_server, "_response", lambda response: response)
+    mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": target})

@@ -14,9 +14,7 @@ from mrui.reconstruction.base import (
 
 
 def encoding(context: ReconstructionContext, kdata: KData, csm: str) -> LinearOperator:
-    recon = DirectReconstruction(
-        kdata, csm=coil_sensitivities(csm, context.calibration or kdata)
-    )
+    recon = DirectReconstruction(kdata, csm=coil_sensitivities(csm, kdata, context))
     if recon.csm_op is None:
         return recon.fourier_op
     return recon.fourier_op @ recon.csm_op

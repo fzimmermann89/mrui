@@ -3,12 +3,13 @@ import { X } from "lucide-react";
 
 interface Props {
   mode: "image" | "volume" | "kspace" | "trajectory";
+  isMap?: boolean;
   hasSlices: boolean;
   hasFrames: boolean;
   onClose: () => void;
 }
 
-export function ViewerHelp({ mode, hasSlices, hasFrames, onClose }: Props) {
+export function ViewerHelp({ mode, isMap, hasSlices, hasFrames, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     ref.current?.showModal();
@@ -24,7 +25,7 @@ export function ViewerHelp({ mode, hasSlices, hasFrames, onClose }: Props) {
           ["Space + drag / middle drag", "Pan"],
           ["Right drag / Ctrl + wheel", "Zoom around the pointer"],
           ["+ / − / 0", "Zoom in / out / fit"],
-          ["M / P", "Magnitude / phase"],
+          ...(isMap ? [] : [["M / P", "Magnitude / phase"]]),
           ["A / I / S", "Auto window / invert / smooth"],
           ["R", "Reset view"],
         ];

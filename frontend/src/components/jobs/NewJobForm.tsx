@@ -283,6 +283,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
             <AlgorithmFields
               key={algorithmInfo.id}
               algorithm={algorithmInfo}
+              algorithms={algorithms}
               embeddedTrajectory={embeddedTrajectory}
             />
           )}

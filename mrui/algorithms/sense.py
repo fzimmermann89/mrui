@@ -43,7 +43,7 @@ class SenseAlgorithm(ReconstructionAlgorithm[SenseParams]):
         reconstruction = RegularizedIterativeSENSEReconstruction(
             kdata,
             dcf=density_weights(kdata, params),
-            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
             n_iterations=params.iterations,
             regularization_weight=kdata.data.real.new_tensor(params.regularization),
         )

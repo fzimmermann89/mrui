@@ -12,6 +12,7 @@ from mr2.data import IData
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
+from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.api.common import batch_indices_for, require_job
 from mrui.deps import get_settings
 from mrui.job_status import JobStatus
@@ -168,6 +169,7 @@ class WindowStatsResponse(BaseModel):
     histogram: list[int]
     spacing: tuple[float, float, float]
     batch_labels: list[str]
+    map_labels: list[str]
 
 
 @router.get(
@@ -198,6 +200,11 @@ def get_window_stats(
         ]
         labels.append(names[0].capitalize() if len(names) == 1 else f"Dim {axis + 1}")
 
+    map_labels = []
+    if isinstance(job.params, QuantitativeParams):
+        labels[job.params.series_dim] = "Map"
+        map_labels = job.params.map_labels
+
     # Keep one intensity window across the slices of a 2D stack.
     selection = tuple(
         slice(None) if label == "Slice" else i
@@ -226,6 +233,7 @@ def get_window_stats(
         histogram=histogram.tolist(),
         spacing=spacing,
         batch_labels=labels,
+        map_labels=map_labels,
     )
 
 

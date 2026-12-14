@@ -9,5 +9,6 @@ export type JobsListResponse = components["schemas"]["JobsListResponse"];
 export type CreateJobResponse = components["schemas"]["CreateJobResponse"];
 
 export type AlgorithmParams = Job["params"];
+export type SignalModel = components["schemas"]["QuantitativeParams"]["signal_model"];
 
 export type Orientation = "zy" | "zx" | "yx";

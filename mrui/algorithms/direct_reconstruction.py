@@ -32,6 +32,6 @@ class DirectReconstructionAlgorithm(
         reconstruction = DirectReconstruction(
             kdata,
             dcf=density_weights(kdata, params),
-            csm=coil_sensitivities(params.csm_algorithm, context.calibration or kdata),
+            csm=coil_sensitivities(params.csm_algorithm, kdata, context),
         )
         return reconstruction.to(kdata.data.device)(kdata)

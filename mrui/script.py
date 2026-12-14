@@ -7,13 +7,18 @@ from importlib.metadata import version
 from inspect import getsource, isfunction
 from io import StringIO
 
-from mrui.algorithms import get_algorithm
+from mrui.algorithms import get_algorithm, signals
+from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
 from mrui.reconstruction import base, preprocessing
 
 
 def _settings(job: Job) -> str:
-    values = job.params.model_dump(mode="json", exclude={"algorithm"})
+    # Keep nested signal settings as constructors in the generated Python.
+    values = dict(job.params)
+    del values["algorithm"]
+    if isinstance(job.params, QuantitativeParams):
+        del values["reconstruction"]
     values["trajectory_calculator"] = job.encoding.trajectory
     values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [
@@ -44,13 +49,23 @@ def _definitions(source: str, nodes: list[ast.stmt]):
 
 
 def reconstruction_script(job: Job) -> str:
+    mapping = job.params if isinstance(job.params, QuantitativeParams) else None
     algorithm = get_algorithm(job.algorithm)
-    cls = type(algorithm)
+    image_algorithm = get_algorithm(mapping.reconstruction) if mapping else algorithm
+    cls = type(image_algorithm)
     solver = sys.modules[cls.__module__]
     sections = [getsource(base.ReconstructionContext)]
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
+    if mapping:
+        modules.add(signals)
+        sections.extend(
+            getsource(cls)
+            for cls in (signals.Grid, signals.SignalParams, type(mapping.signal_model))
+        )
+        modules.add(sys.modules[QuantitativeParams.__module__])
+    sections.append(_settings(job))
     for obj in vars(solver).values():
         if isfunction(obj) and obj.__module__.startswith("mrui.reconstruction."):
             modules.add(sys.modules[obj.__module__])
@@ -59,7 +74,7 @@ def reconstruction_script(job: Job) -> str:
     for module in sorted(modules, key=lambda m: m.__name__.rsplit(".", 1)[-1]):
         source = getsource(module)
         nodes = ast.parse(source).body
-        if module is not base:
+        if module not in (base, signals):
             helpers.extend(_definitions(source, nodes))
             for obj in vars(module).values():
                 if isfunction(obj) and obj.__module__ == base.__name__:
@@ -83,6 +98,14 @@ def reconstruction_script(job: Job) -> str:
             getsource(base.reconstruct),
         ]
     )
+    runner = f"{cls.__name__}().run"
+    if mapping:
+        sections.append(f"""def run_mapping(kdata: KData, settings: Settings, context: ReconstructionContext) -> IData:
+    def reconstruct_images(data: KData, ctx: ReconstructionContext) -> IData:
+        return {runner}(data, settings, ctx)
+
+    return map_series(kdata, settings, context, reconstruct_images)""")
+        runner = "run_mapping"
     sections.append(f"""if __name__ == "__main__":
     settings = Settings()
     directory = Path(__file__).resolve().parent
@@ -92,15 +115,15 @@ def reconstruction_script(job: Job) -> str:
     image = reconstruct(
         directory / settings.input_filename,
         settings,
-        {cls.__name__}().run,
+        {runner},
         encoding=Encoding(settings.trajectory_calculator, settings.embedded_calibration),
-        needs_calibration={algorithm.needs_calibration},
+        needs_calibration={algorithm.requires_calibration(job.params)},
     )
     image.save_as_mr2(output)""")
 
     # Rename parameter types without changing comments, literals or uploaded names.
     body = "\n\n\n".join(section.rstrip() for section in sections)
-    models = type(job.params).__mro__
+    models = (*type(job.params).__mro__, *image_algorithm.params_model.__mro__)
     types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
     types.add("ParamsT")
     body = tokenize.untokenize(
@@ -117,6 +140,8 @@ def reconstruction_script(job: Job) -> str:
             lines.append(ast.unparse(node))
             used.difference_update(name.asname or name.name for name in node.names)
     packages = ("mrtwo", "torch", "h5py", "ismrmrd", "pypulseq")
+    if mapping:
+        packages += ("pydantic",)
     versions = " ".join(f"{name}=={version(name)}" for name in packages)
     return f'''"""Place the referenced files beside this script and run it with Python.
 Exported from MRui {version("mrui")} with Python {sys.version.split()[0]}.
@@ -125,9 +150,6 @@ Dependencies: {versions}
 from __future__ import annotations
 
 {"\n".join(lines)}
-
-
-{_settings(job)}
 
 
 {body}
