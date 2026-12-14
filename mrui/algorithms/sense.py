@@ -17,6 +17,7 @@ class SenseParams(DensityCompensationParams, frozen=True):
     algorithm: Literal["sense"] = "sense"
     regularization: float = Field(
         default=0.01,
+        title="Regularization (λ)",
         ge=0,
         allow_inf_nan=False,
         description="Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.",

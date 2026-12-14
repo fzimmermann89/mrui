@@ -722,7 +722,7 @@ export interface components {
              */
             dcf_iterations: number;
             /**
-             * Regularization
+             * Regularization (λ)
              * @description Higher values suppress noise but can reduce fine detail. Zero disables Tikhonov regularization.
              * @default 0.01
              */

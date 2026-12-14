@@ -1,11 +1,14 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { AlgorithmParams, AlgorithmInfo } from "@/types";
-import { SenseForm } from "./SenseForm";
+import { LowRankForm } from "./LowRankForm";
 
 // Only algorithms with custom settings need an entry here.
-export type CustomFormProps = { fields: AlgorithmInfo["fields"] };
+export type CustomFormProps = {
+  fields: AlgorithmInfo["fields"];
+  renderField: (field: AlgorithmInfo["fields"][number]) => ReactNode;
+};
 export const customForms: Partial<Record<AlgorithmParams["algorithm"], ComponentType<CustomFormProps>>> = {
-  sense: SenseForm,
+  low_rank: LowRankForm,
 };
 
 const optionLabels: Record<string, string> = {
