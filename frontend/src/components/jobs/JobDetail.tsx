@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { optionLabel } from "@/components/algorithms/registry";
+import { hiddenOptionFields, optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams, Job } from "@/types";
@@ -31,8 +31,9 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
   const solver = params.algorithm === "quantitative"
     ? algorithms.find((item) => item.id === params.reconstruction)
     : undefined;
+  const hidden = hiddenOptionFields(algorithm?.fields ?? [], params);
   return Object.entries(params)
-    .filter(([key, value]) => key !== "algorithm" && value != null)
+    .filter(([key, value]) => key !== "algorithm" && value != null && !hidden.has(key))
     .map(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
         ?? solver?.fields.find((field) => field.key === key);

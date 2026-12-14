@@ -35,6 +35,7 @@ from mrui.api.algorithms import list_algorithms
 from mrui.deps import get_huey
 from mrui.job_status import JobStatus
 from mrui.models import DownloadFormat
+from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionContext
 from mrui.reconstruction.preprocessing import preprocess
 from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
@@ -368,6 +369,7 @@ def test_mapping_job(tmp_path, settings, monkeypatch, measurement, reconstructio
 def test_match_signals(model, matching):
     params = QuantitativeParams(
         signal_model=model,
+        times_ms="10,50,100,500,1500,3000",
         matching=matching,
         spacing="linear",
         samples=40,
@@ -425,9 +427,8 @@ def test_mapping_times(measurement):
     )
     with pytest.raises(ValueError, match="ordered contrast"):
         acquisition_times(measurement, QuantitativeParams())
-    for invalid in ("10,20", "10,nan,20", "10,-20,30", "10,10,10"):
-        with pytest.raises(ValueError, match="distinct"):
-            acquisition_times(measurement, QuantitativeParams(times_ms=invalid))
+    with pytest.raises(ValueError, match="3 acquisition times"):
+        acquisition_times(measurement, QuantitativeParams(times_ms="10,20"))
     times = acquisition_times(measurement, QuantitativeParams(times_ms="30,10,20"))
     torch.testing.assert_close(times, torch.tensor([0.03, 0.01, 0.02]))
 
@@ -470,6 +471,11 @@ def test_mapping_rejects_mixed_positions_and_uncombined_phase(measurement):
 
 def test_mapping_solver_settings():
     for name, solver in IMAGES_BY_ID.items():
+        shared = (
+            QuantitativeParams.model_fields.keys()
+            & solver.params_model.model_fields.keys()
+        )
+        assert shared - AlgorithmParamsBase.model_fields.keys() <= {"series_dim"}
         params = QuantitativeParams(reconstruction=name)
         assert params.image_settings() == solver.params_model()
         assert (
@@ -477,6 +483,7 @@ def test_mapping_solver_settings():
             == solver.needs_calibration
         )
     for invalid in (
+        {"reconstruction": "direct"},
         {"reconstruction": "quantitative"},
         {"reconstruction": "grappa", "kernel_radius": 7},
         {"reconstruction": "tv", "kernel_radius": 2},
@@ -500,3 +507,83 @@ def test_t2_preparation_repeats(measurement):
         acquisition_times(measurement, params),
         torch.tensor([0.0, 0.025, 0.055, 0.0, 0.025, 0.060]),
     )
+
+
+@pytest.mark.parametrize(
+    "solver, csm", [("direct_reconstruction", "espirit"), ("grappa", "walsh")]
+)
+def test_mapping_embedded_calibration(measurement, solver, csm):
+    idx = measurement.header.acq_info.idx
+    idx.slice = torch.tensor([0, 1] * 4).view(-1, 1, 1, 1, 1)
+    idx.contrast = torch.arange(4).repeat_interleave(2).view(-1, 1, 1, 1, 1)
+    measurement.data = measurement.data.repeat(8, 1, 1, 1, 1)
+    params = QuantitativeParams(
+        reconstruction=solver,
+        times_ms="10,20,40,80",
+        matching="complex",
+        csm_algorithm=csm,
+    )
+    image = QuantitativeAlgorithm().run(
+        measurement, params, ReconstructionContext(calibration=measurement.clone())
+    )
+    assert image.shape == (3, 2, 1, 1, 16, 16)
+    assert image.data.isfinite().all()
+
+
+@pytest.mark.parametrize(
+    "times", ["10,20,", "1,,x", "10,nan,20", "10,-20,30", "10,10,10"]
+)
+def test_mapping_rejects_bad_times_at_submission(settings, times):
+    with pytest.raises(HTTPException, match="times") as exc:
+        jobs.create_job(
+            file=UploadFile(BytesIO(b""), filename="test.mrd"),
+            algorithm="quantitative",
+            params=json.dumps({"times_ms": times}),
+            settings=settings,
+        )
+    assert exc.value.status_code == 422
+
+
+def test_mapping_ignores_hidden_settings():
+    params = QuantitativeParams.model_validate(
+        dict(
+            signal_model="inversion", decay_min_ms=600, decay_max_ms=None, molli_c=None
+        )
+    )
+    assert params.decay_min_ms == QuantitativeParams().decay_min_ms
+    with pytest.raises(ValueError, match="minimum"):
+        QuantitativeParams(signal_model="inversion", t1_min_ms=5000)
+    with pytest.raises(ValueError, match="saturation times"):
+        QuantitativeParams(signal_model="saturation")
+
+
+def test_mapping_mcp_change_solver(monkeypatch):
+    pytest.importorskip("mcp")
+    from mrui import mcp_server
+
+    source = QuantitativeParams(
+        reconstruction="sense", iterations=2, times_ms="10,20", compressed_coils=4
+    )
+    monkeypatch.setattr(
+        mcp_server,
+        "job_status",
+        lambda _: {
+            "name": "map",
+            "algorithm": "quantitative",
+            "params": source.model_dump(),
+        },
+    )
+    monkeypatch.setattr(
+        mcp_server, "list_algorithms", lambda: list_algorithms().model_dump()
+    )
+
+    def submit(url, data):
+        params = QuantitativeParams.model_validate_json(data["params"])
+        assert params == QuantitativeParams(
+            reconstruction="tv", times_ms="10,20", compressed_coils=4
+        )
+        return {"job": {}}
+
+    monkeypatch.setattr(mcp_server.api, "post", submit)
+    monkeypatch.setattr(mcp_server, "_response", lambda response: response)
+    mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": "tv"})

@@ -56,6 +56,21 @@ def reconstruct_again(
     settings.pop("algorithm", None)
     settings.pop("noise_filename", None)
     settings.pop("pulseq_filename", None)
+    solver = (params or {}).get("reconstruction")
+    if (
+        algorithm == "quantitative"
+        and solver
+        and solver != settings.get("reconstruction")
+    ):
+        # Keep mapping and preprocessing values, then let the new solver supply its defaults.
+        mapping = next(
+            item for item in list_algorithms()["algorithms"] if item["id"] == algorithm
+        )
+        settings = {
+            field["key"]: settings[field["key"]]
+            for field in mapping["fields"]
+            if field["key"] in settings
+        }
     settings.update(params or {})
     response = api.post(
         "jobs",

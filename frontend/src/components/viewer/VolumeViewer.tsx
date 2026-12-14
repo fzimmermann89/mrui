@@ -56,7 +56,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const spacing = stats.data?.spacing ?? [1, 1, 1];
 
   const linked = view === "linked";
-  const mapAxis = job.params.algorithm === "quantitative" ? job.params.series_dim : -1;
+  const mapAxis = labels.indexOf("Map");
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
   const scrollBatch = !is3D && stackAxis < 0 && mapAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
@@ -268,16 +268,18 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
           onHelp={() => setHelp(true)}
         >
           {mapAxis >= 0 ? (
-            <select
-              aria-label="Parameter map"
-              className="bg-[var(--color-background)] text-xs py-1"
-              value={batch[mapAxis]}
-              onChange={(event) => changeBatch(mapAxis, Number(event.target.value))}
-            >
-              {stats.data?.map_labels.map((label, index) => (
-                <option key={label} value={index}>{label}</option>
-              ))}
-            </select>
+            <Hint text="Choose the fitted relaxation time, amplitude or relative residual.">
+              <select
+                aria-label="Parameter map"
+                className="bg-[var(--color-background)] text-xs py-1"
+                value={batch[mapAxis]}
+                onChange={(event) => changeBatch(mapAxis, Number(event.target.value))}
+              >
+                {stats.data?.map_labels.map((label, index) => (
+                  <option key={label} value={index}>{label}</option>
+                ))}
+              </select>
+            </Hint>
           ) : (
             <Hint text="Show magnitude, phase, real or imaginary values. Only magnitude can combine coils." keys="M / P">
               <select

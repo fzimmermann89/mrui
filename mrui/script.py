@@ -14,8 +14,10 @@ from mrui.reconstruction import base, preprocessing
 
 
 def _settings(job: Job) -> str:
-    values = job.params.model_dump(mode="json", exclude={"algorithm"})
-    values.pop("reconstruction", None)
+    exclude = {"algorithm"}
+    if isinstance(job.params, QuantitativeParams):
+        exclude.add("reconstruction")
+    values = job.params.model_dump(mode="json", exclude=exclude)
     values["trajectory_calculator"] = job.encoding.trajectory
     values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [

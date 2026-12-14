@@ -138,24 +138,26 @@ class ReconstructionContext:
 
     calibration: KData | None = None
     progress: Callable[[str, int | None], None] = lambda stage, iteration: None
-    reference: tuple[slice, ...] | None = None
+    csm_reference: tuple[slice, ...] | None = None
 
 
 def coil_sensitivities(
     method: str, kdata: KData, context: ReconstructionContext
 ) -> Callable | CsmData | None:
-    """Use one phase reference across the series for complex matching."""
-    reference = context.reference
-    calibration = context.calibration or kdata
-    if reference and method == "espirit":
-        dim = len(reference) - 1 - len(kdata.shape)
-        if calibration.shape[:-4] == kdata.shape[:-4]:
-            calibration = calibration[reference]
-        elif len(calibration.shape) >= -dim and calibration.shape[dim] != 1:
-            raise ValueError(
-                "ESPIRiT calibration must share one reference across frames"
-            )
+    """Estimate coil maps per image or share a reference frame across a series."""
+    reference = context.csm_reference
     if method == "espirit":
+        calibration = context.calibration or kdata
+        if reference:
+            # A separate calibration may already be shared across the series.
+            axis = len(reference) - 1
+            dim = axis - len(kdata.shape)
+            if calibration.shape[:-4] == kdata.shape[:-4]:
+                calibration = calibration[reference]
+            elif len(calibration.shape) >= -dim and calibration.shape[dim] != 1:
+                raise ValueError(
+                    "ESPIRiT calibration must share one reference across frames"
+                )
         return CsmData.from_kdata_espirit(calibration)
     if method == "none":
         return None

@@ -6,17 +6,12 @@ import type { CustomFormProps } from "./registry";
 
 export function QuantitativeForm({ algorithms, fields, renderField }: CustomFormProps) {
   const { getValues, setValue } = useFormContext();
-  const [reconstruction, model] = useWatch({ name: ["params.reconstruction", "params.signal_model"] });
+  const reconstruction = useWatch({ name: "params.reconstruction" });
   const selector = fields.find(({ key }) => key === "reconstruction");
   const solvers = algorithms.filter(({ id }) => selector?.enum?.includes(id));
   const solver = solvers.find(({ id }) => id === reconstruction);
   const mappingKeys = new Set(algorithms.find(({ id }) => id === "quantitative")?.fields.map(({ key }) => key));
   const solverFields = solver?.fields.filter(({ key }) => !mappingKeys.has(key)) ?? [];
-  const options = fields.find(({ key }) => key === "signal_model")?.option_fields ?? {};
-  const conditional = new Set(Object.values(options).flat());
-  const visible = fields.filter(({ key }) =>
-    key !== "reconstruction" && (!conditional.has(key) || options[model]?.includes(key)),
-  );
 
   function changeSolver(id: string) {
     const next = solvers.find((item) => item.id === id);
@@ -54,7 +49,7 @@ export function QuantitativeForm({ algorithms, fields, renderField }: CustomForm
           />
         </div>
       )}
-      {visible.map(renderField)}
+      {fields.filter(({ key }) => key !== "reconstruction").map(renderField)}
     </>
   );
 }

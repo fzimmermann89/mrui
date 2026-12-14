@@ -8,6 +8,7 @@ import { Label, SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
+import { hiddenOptionFields } from "@/components/algorithms/registry";
 import { AlgorithmFields } from "@/components/algorithms/AlgorithmFields";
 import { downloadZenodoFile } from "./zenodo";
 import type { AlgorithmParams, Job } from "@/types";
@@ -143,7 +144,9 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     const noise = data.noise?.[0];
     if (pulseq) formData.append("pulseq_file", pulseq);
     if (noise) formData.append("noise_file", noise);
-    formData.append("params", JSON.stringify(params));
+    const hidden = hiddenOptionFields(algorithmInfo?.fields ?? [], params);
+    const active = Object.entries(params).filter(([key]) => !hidden.has(key));
+    formData.append("params", JSON.stringify(Object.fromEntries(active)));
 
     try {
       const result = await createJob.mutateAsync(formData);

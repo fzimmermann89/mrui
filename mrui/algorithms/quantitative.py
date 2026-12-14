@@ -33,6 +33,15 @@ class SignalSpec:
     grid: Literal["decay", "t1"]
     fixed: tuple[str, ...] = ()
 
+    @property
+    def fields(self) -> tuple[str, ...]:
+        return (f"{self.grid}_min_ms", f"{self.grid}_max_ms", *self.fixed)
+
+    def bounds(self, params: "QuantitativeParams") -> tuple[float, float]:
+        if self.grid == "decay":
+            return params.decay_min_ms, params.decay_max_ms
+        return params.t1_min_ms, params.t1_max_ms
+
 
 SIGNAL_MODELS = {
     "t2": SignalSpec("T2 decay", MonoExponentialDecay, "T2", "te", "decay"),
@@ -45,6 +54,24 @@ SIGNAL_MODELS = {
     ),
     "molli": SignalSpec("T1 MOLLI", MOLLI, "T1", "ti", "t1", ("molli_c",)),
 }
+
+
+def checked_times(times: torch.Tensor) -> torch.Tensor:
+    if not times.isfinite().all() or (times < 0).any() or times.unique().numel() < 2:
+        raise ValueError(
+            "Provide finite, nonnegative times with at least two distinct values"
+        )
+    return times
+
+
+def parse_times_ms(text: str) -> torch.Tensor:
+    try:
+        values = [float(t) for t in text.split(",")]
+    except ValueError as exc:
+        raise ValueError(
+            "Enter comma-separated acquisition times in ms, for example 10,20,40"
+        ) from exc
+    return checked_times(torch.tensor(values) / 1000)
 
 
 class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
@@ -60,8 +87,7 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
             "enum": list(SIGNAL_MODELS),
             "option_labels": {key: spec.label for key, spec in SIGNAL_MODELS.items()},
             "option_fields": {
-                key: [f"{spec.grid}_min_ms", f"{spec.grid}_max_ms", *spec.fixed]
-                for key, spec in SIGNAL_MODELS.items()
+                key: list(spec.fields) for key, spec in SIGNAL_MODELS.items()
             },
         },
     )
@@ -104,16 +130,22 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
 
     @model_validator(mode="before")
     @classmethod
-    def validate_reconstruction(cls, values: dict) -> dict:
-        # Keep a flat job and script. Only the selected solver may supply extra fields.
-        values = dict(values)
+    def validate_settings(cls, values: object) -> object:
+        if not isinstance(values, dict):
+            return values
         name = values.get("reconstruction", "direct_reconstruction")
-        if name == "direct":  # Early mapping jobs included unused SENSE defaults.
-            name = "direct_reconstruction"
-            values.pop("iterations", None)
-            values.pop("regularization", None)
         if not isinstance(name, str) or name not in IMAGES_BY_ID:
             raise ValueError("Choose a registered image reconstruction")
+        signal = values.get("signal_model", "t2")
+        if not isinstance(signal, str) or signal not in SIGNAL_MODELS:
+            raise ValueError("Choose a registered signal model")
+
+        # Ignore hidden fields before Pydantic tries to parse cleared numeric inputs.
+        conditional = {key for spec in SIGNAL_MODELS.values() for key in spec.fields}
+        hidden = conditional.difference(SIGNAL_MODELS[signal].fields)
+        values = {key: value for key, value in values.items() if key not in hidden}
+
+        # Only the selected solver may supply extra fields in the flat job settings.
         model = IMAGES_BY_ID[name].params_model
         options = {
             key: value
@@ -122,11 +154,7 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
             and (key in model.model_fields or key not in cls.model_fields)
         }
         settings = model.model_validate(options)
-        return {
-            **values,
-            "reconstruction": name,
-            **settings.model_dump(exclude={"algorithm"}),
-        }
+        return {**values, **settings.model_dump(exclude={"algorithm"})}
 
     def image_settings(self) -> AlgorithmParamsBase:
         model = IMAGES_BY_ID[self.reconstruction].params_model
@@ -135,10 +163,14 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
         )
 
     @model_validator(mode="after")
-    def validate_grid(self) -> Self:
-        if self.signal_model not in SIGNAL_MODELS:
-            raise ValueError("Choose a registered signal model")
-        if self.decay_min_ms >= self.decay_max_ms or self.t1_min_ms >= self.t1_max_ms:
+    def validate_mapping(self) -> Self:
+        spec = SIGNAL_MODELS[self.signal_model]
+        if self.times_ms.strip():
+            parse_times_ms(self.times_ms)
+        elif spec.timing is None:
+            raise ValueError("Enter saturation times in frame order (ms)")
+        lo, hi = spec.bounds(self)
+        if lo >= hi:
             raise ValueError("Grid minimum must be smaller than maximum")
         return self
 
@@ -148,9 +180,8 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
         return [f"{parameter} (ms)", "Amplitude (a.u.)", "Relative residual (unitless)"]
 
 
-def acquisition_times(kdata: KData, params: QuantitativeParams) -> torch.Tensor:
-    """Only infer times for a complete, ordered contrast series."""
-    axis = params.series_dim
+def series_contrasts(kdata: KData, axis: int) -> torch.Tensor | None:
+    """Reject mixed series and return the contrast order if this is a contrast axis."""
     if axis >= len(kdata.shape) - 4 or kdata.shape[axis] < 2:
         raise ValueError("Choose a series axis with at least two frames")
     count = kdata.shape[axis]
@@ -172,28 +203,26 @@ def acquisition_times(kdata: KData, params: QuantitativeParams) -> torch.Tensor:
         varying[name] = rows[0]
     if len(varying) > 1:
         raise ValueError("Multiple acquisition counters vary along the series axis")
+    return varying.get("contrast")
+
+
+def acquisition_times(kdata: KData, params: QuantitativeParams) -> torch.Tensor:
+    """Only infer times for a complete, ordered contrast series."""
+    contrast = series_contrasts(kdata, params.series_dim)
+    count = kdata.shape[params.series_dim]
     if params.times_ms.strip():
-        values = [float(t) for t in params.times_ms.split(",")]
-        times = torch.tensor(values) / 1000
+        times = parse_times_ms(params.times_ms)
     else:
         timing = SIGNAL_MODELS[params.signal_model].timing
         if timing is None:
             raise ValueError("Enter saturation times in frame order (ms)")
-        contrast = varying.get("contrast")
         if contrast is None or not torch.equal(contrast.cpu(), torch.arange(count)):
             raise ValueError(
                 "Enter acquisition times in frame order. Header timing requires ordered contrast indices starting at zero."
             )
-        times = torch.as_tensor(getattr(kdata.header, timing)).squeeze()
-    if (
-        times.shape != (count,)
-        or not times.isfinite().all()
-        or (times < 0).any()
-        or times.unique().numel() < 2
-    ):
-        raise ValueError(
-            f"Provide {count} finite, nonnegative times in frame order (ms), with at least two distinct values"
-        )
+        times = checked_times(torch.as_tensor(getattr(kdata.header, timing)).squeeze())
+    if times.shape != (count,):
+        raise ValueError(f"Provide {count} acquisition times in frame order (ms)")
     return times.to(kdata.data.real)
 
 
@@ -202,11 +231,7 @@ def match_signals(
 ) -> torch.Tensor:
     """Fit signals in seconds. Return relaxation (ms), amplitude magnitude and relative residual."""
     spec = SIGNAL_MODELS[params.signal_model]
-    lo, hi = (
-        (params.decay_min_ms, params.decay_max_ms)
-        if spec.grid == "decay"
-        else (params.t1_min_ms, params.t1_max_ms)
-    )
+    lo, hi = spec.bounds(params)
     bounds = times.new_tensor([lo, hi]) / 1000
     if params.spacing == "logarithmic":
         bounds = bounds.log()
@@ -253,6 +278,10 @@ def map_series(
     reconstruct_images: Callable[[KData, ReconstructionContext], IData],
 ) -> IData:
     kdata = separate_slice_stacks(kdata)
+    if context.calibration is not None:
+        context = replace(
+            context, calibration=separate_slice_stacks(context.calibration)
+        )
     axis = params.series_dim
     times = acquisition_times(kdata, params)
     complex_fit = params.matching == "complex"
@@ -266,7 +295,7 @@ def map_series(
         frame = int(torch.linalg.vector_norm(kdata.data, dim=dims).argmax())
     index = (slice(None),) * axis + (slice(frame, frame + 1),)
     if complex_fit:
-        context = replace(context, reference=index)
+        context = replace(context, csm_reference=index)
     image = reconstruct_images(kdata, context)
     # Position can distinguish slices even when the slice counter is absent.
     header = image.header

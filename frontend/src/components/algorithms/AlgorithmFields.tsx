@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AlgorithmInfo } from "@/types";
-import { customForms, optionLabel } from "./registry";
+import { customForms, hiddenOptionFields, optionLabel } from "./registry";
 
 interface Props {
   algorithm: AlgorithmInfo;
@@ -14,9 +14,10 @@ interface Props {
 export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
-  const dcf = useWatch({ control, name: "params.dcf" });
+  const params = useWatch({ control, name: "params" });
+  const hidden = hiddenOptionFields(algorithm.fields, params);
   const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
-  const specific = algorithm.fields.filter((field) => !field.shared);
+  const specific = algorithm.fields.filter((field) => !field.shared && !hidden.has(field.key));
   const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
 
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
@@ -78,10 +79,12 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
       {shared.map(renderField)}
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
-          {CustomForm ? <CustomForm algorithms={algorithms} fields={specific} renderField={renderField} /> : specific.map(renderField)}
+          {CustomForm ? (
+            <CustomForm algorithms={algorithms} fields={specific} renderField={renderField} />
+          ) : specific.map(renderField)}
         </div>
       )}
-      {dcf === "pipe" && iterations && renderField(iterations)}
+      {params.dcf === "pipe" && iterations && renderField(iterations)}
     </div>
   );
 }
