@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AlgorithmInfo } from "@/types";
-import { customForms, hiddenOptionFields, optionLabel } from "./registry";
+import { customForms, optionLabel } from "./registry";
 
 interface Props {
   algorithm: AlgorithmInfo;
@@ -14,10 +14,9 @@ interface Props {
 export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
-  const params = useWatch({ control, name: "params" });
-  const hidden = hiddenOptionFields(algorithm.fields, params);
+  const dcf = useWatch({ control, name: "params.dcf" });
   const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
-  const specific = algorithm.fields.filter((field) => !field.shared && !hidden.has(field.key));
+  const specific = algorithm.fields.filter((field) => !field.shared);
   const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
 
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
@@ -50,7 +49,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
                 <SelectContent>
                   {choices.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {parameter.option_labels?.[choice] ?? optionLabel(choice)}
+                      {optionLabel(choice)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -84,7 +83,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
           ) : specific.map(renderField)}
         </div>
       )}
-      {params.dcf === "pipe" && iterations && renderField(iterations)}
+      {dcf === "pipe" && iterations && renderField(iterations)}
     </div>
   );
 }

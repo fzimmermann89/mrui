@@ -1,10 +1,63 @@
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from mrui.algorithms import ALGORITHMS
-from mrui.models import AlgorithmInfo, AlgorithmsResponse, ParameterField
+from mrui.algorithms.quantitative import QuantitativeParams
+from mrui.algorithms.signals import SIGNAL_MODELS, Grid, SignalParams
+from mrui.models import (
+    AlgorithmInfo,
+    AlgorithmsResponse,
+    ParameterField,
+    SignalInfo,
+    SignalParameter,
+)
 from mrui.reconstruction.base import DensityCompensationParams
 
 router = APIRouter()
+
+
+def _fields(model: type[BaseModel]) -> list[ParameterField]:
+    schema = model.model_json_schema()
+    fields = []
+    for key, prop in schema["properties"].items():
+        if key in {"algorithm", "pulseq_filename", "noise_filename"}:
+            continue
+        if "$ref" in prop:
+            prop = schema["$defs"][prop["$ref"].split("/")[-1]] | prop
+        # Custom forms handle structured settings such as lists or nested models.
+        if prop.get("type") not in {"number", "integer", "boolean", "string"}:
+            continue
+        if "enum" in prop and prop["type"] != "string":
+            continue
+        fields.append(
+            ParameterField.model_validate(
+                {
+                    "key": key,
+                    "shared": key in DensityCompensationParams.model_fields,
+                    **prop,
+                }
+            )
+        )
+    return fields
+
+
+def _signal_info(signal: SignalParams) -> SignalInfo:
+    fields = type(signal).model_json_schema()["properties"]
+    parameters = []
+    for key, value in signal.parameters.items():
+        field = fields[key]
+        fit = isinstance(value, Grid)
+        parameters.append(
+            SignalParameter(
+                key=key,
+                title=field["title"],
+                description=field.get("description"),
+                fit=fit,
+                grid=value if fit else field.get("grid"),
+                fixed=field.get("fixed") if fit else value,
+            )
+        )
+    return SignalInfo(model=signal.model, label=signal.label, parameters=parameters)
 
 
 @router.get(
@@ -18,34 +71,18 @@ def list_algorithms() -> AlgorithmsResponse:
     for algorithm in ALGORITHMS:
         model = algorithm.params_model
         defaults = model()
-        schema = model.model_json_schema()
-        fields = []
-        for key, prop in schema["properties"].items():
-            if key in {"algorithm", "pulseq_filename", "noise_filename"}:
-                continue
-            if "$ref" in prop:
-                prop = schema["$defs"][prop["$ref"].split("/")[-1]] | prop
-            # Custom forms handle structured settings such as lists or nested models.
-            if prop.get("type") not in {"number", "integer", "boolean", "string"}:
-                continue
-            if "enum" in prop and prop["type"] != "string":
-                continue
-            fields.append(
-                ParameterField.model_validate(
-                    {
-                        "key": key,
-                        "shared": key in DensityCompensationParams.model_fields,
-                        **prop,
-                    }
-                )
-            )
+        mapping = isinstance(defaults, QuantitativeParams)
         algorithms.append(
             AlgorithmInfo(
                 id=defaults.algorithm,
                 name=algorithm.name,
                 description=algorithm.description,
                 default_params=defaults,
-                fields=fields,
+                fields=_fields(model),
+                signal_models=[_signal_info(cls()) for cls in SIGNAL_MODELS]
+                if mapping
+                else [],
+                grid_fields=_fields(Grid) if mapping else [],
             )
         )
     return AlgorithmsResponse(algorithms=algorithms)

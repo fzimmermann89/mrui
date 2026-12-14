@@ -7,8 +7,8 @@ from importlib.metadata import version
 from inspect import getsource, isfunction
 from io import StringIO
 
-from mrui.algorithms import get_algorithm
-from mrui.algorithms.quantitative import QuantitativeParams, SignalSpec
+from mrui.algorithms import get_algorithm, signals
+from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
 from mrui.reconstruction import base, preprocessing
 
@@ -18,6 +18,8 @@ def _settings(job: Job) -> str:
     if isinstance(job.params, QuantitativeParams):
         exclude.add("reconstruction")
     values = job.params.model_dump(mode="json", exclude=exclude)
+    if isinstance(job.params, QuantitativeParams):
+        values["signal_model"] = job.params.signal_model
     values["trajectory_calculator"] = job.encoding.trajectory
     values["embedded_calibration"] = job.encoding.embedded_calibration
     fields = [
@@ -57,8 +59,13 @@ def reconstruction_script(job: Job) -> str:
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
     if mapping:
-        sections.append(getsource(SignalSpec))
+        modules.add(signals)
+        sections.extend(
+            getsource(cls)
+            for cls in (signals.Grid, signals.SignalParams, type(mapping.signal_model))
+        )
         modules.add(sys.modules[QuantitativeParams.__module__])
+    sections.append(_settings(job))
     for obj in vars(solver).values():
         if isfunction(obj) and obj.__module__.startswith("mrui.reconstruction."):
             modules.add(sys.modules[obj.__module__])
@@ -67,7 +74,7 @@ def reconstruction_script(job: Job) -> str:
     for module in sorted(modules, key=lambda m: m.__name__.rsplit(".", 1)[-1]):
         source = getsource(module)
         nodes = ast.parse(source).body
-        if module is not base:
+        if module not in (base, signals):
             helpers.extend(_definitions(source, nodes))
             for obj in vars(module).values():
                 if isfunction(obj) and obj.__module__ == base.__name__:
@@ -133,6 +140,8 @@ def reconstruction_script(job: Job) -> str:
             lines.append(ast.unparse(node))
             used.difference_update(name.asname or name.name for name in node.names)
     packages = ("mrtwo", "torch", "h5py", "ismrmrd", "pypulseq")
+    if mapping:
+        packages += ("pydantic",)
     versions = " ".join(f"{name}=={version(name)}" for name in packages)
     return f'''"""Place the referenced files beside this script and run it with Python.
 Exported from MRui {version("mrui")} with Python {sys.version.split()[0]}.
@@ -141,9 +150,6 @@ Dependencies: {versions}
 from __future__ import annotations
 
 {"\n".join(lines)}
-
-
-{_settings(job)}
 
 
 {body}

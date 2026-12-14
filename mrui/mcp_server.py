@@ -66,11 +66,8 @@ def reconstruct_again(
         mapping = next(
             item for item in list_algorithms()["algorithms"] if item["id"] == algorithm
         )
-        settings = {
-            field["key"]: settings[field["key"]]
-            for field in mapping["fields"]
-            if field["key"] in settings
-        }
+        keep = {"signal_model", *(field["key"] for field in mapping["fields"])}
+        settings = {key: value for key, value in settings.items() if key in keep}
     settings.update(params or {})
     response = api.post(
         "jobs",

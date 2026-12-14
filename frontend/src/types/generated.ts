@@ -301,6 +301,16 @@ export interface components {
             default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
+            /**
+             * Signal Models
+             * @default []
+             */
+            signal_models: components["schemas"]["SignalInfo"][];
+            /**
+             * Grid Fields
+             * @default []
+             */
+            grid_fields: components["schemas"]["ParameterField"][];
         };
         /**
          * AlgorithmsResponse
@@ -470,6 +480,24 @@ export interface components {
              */
             regularization: number;
         };
+        /** Grid */
+        Grid: {
+            /** Minimum */
+            minimum: number;
+            /** Maximum */
+            maximum: number;
+            /**
+             * Samples
+             * @default 256
+             */
+            samples: number;
+            /**
+             * Spacing
+             * @default logarithmic
+             * @enum {string}
+             */
+            spacing: "linear" | "logarithmic";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -479,6 +507,24 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /** InversionParams */
+        InversionParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "inversion";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
         };
         /**
          * Job
@@ -641,6 +687,30 @@ export interface components {
              */
             iterations: number;
         };
+        /** MOLLIParams */
+        MOLLIParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "molli";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"] | number;
+            /**
+             * MOLLI c (unitless)
+             * @description Correction factor c = B/A − 1. The model uses T1* = T1/c.
+             * @default 1.5
+             */
+            c: components["schemas"]["Grid"] | number;
+        };
         /** ParameterField */
         ParameterField: {
             /** Key */
@@ -662,14 +732,6 @@ export interface components {
             maximum?: number | null;
             /** Enum */
             enum?: string[] | null;
-            /** Option Labels */
-            option_labels?: {
-                [key: string]: string;
-            } | null;
-            /** Option Fields */
-            option_fields?: {
-                [key: string]: string[];
-            } | null;
         };
         /** QuantitativeParams */
         QuantitativeParams: {
@@ -724,10 +786,17 @@ export interface components {
             reconstruction: "direct_reconstruction" | "sense" | "wavelet" | "grappa" | "tv" | "tgv" | "low_rank" | "snraware";
             /**
              * Signal Model
-             * @default t2
-             * @enum {string}
+             * @default {
+             *       "model": "t2",
+             *       "decay_constant": {
+             *         "maximum": 500,
+             *         "minimum": 5,
+             *         "samples": 256,
+             *         "spacing": "logarithmic"
+             *       }
+             *     }
              */
-            signal_model: "t2" | "t2star" | "inversion" | "saturation" | "molli";
+            signal_model: components["schemas"]["T2Params"] | components["schemas"]["T2StarParams"] | components["schemas"]["InversionParams"] | components["schemas"]["SaturationParams"] | components["schemas"]["MOLLIParams"];
             /**
              * Matching
              * @description Magnitude uses absolute signals. Complex assumes stable phase across frames and uses one coil reference.
@@ -747,45 +816,26 @@ export interface components {
              * @default
              */
             times_ms: string;
-            /**
-             * Minimum decay time (ms)
-             * @default 5
-             */
-            decay_min_ms: number;
-            /**
-             * Maximum decay time (ms)
-             * @default 500
-             */
-            decay_max_ms: number;
-            /**
-             * Minimum T1 (ms)
-             * @default 100
-             */
-            t1_min_ms: number;
-            /**
-             * Maximum T1 (ms)
-             * @default 4000
-             */
-            t1_max_ms: number;
-            /**
-             * Grid samples
-             * @default 256
-             */
-            samples: number;
-            /**
-             * Spacing
-             * @default logarithmic
-             * @enum {string}
-             */
-            spacing: "linear" | "logarithmic";
-            /**
-             * Fixed MOLLI c
-             * @description Correction factor c = B/A − 1. The model uses T1* = T1/c.
-             * @default 1.5
-             */
-            molli_c: number;
         } & {
             [key: string]: unknown;
+        };
+        /** SaturationParams */
+        SaturationParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "saturation";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
         };
         /** SenseParams */
         SenseParams: {
@@ -858,6 +908,29 @@ export interface components {
              */
             iterations: number;
         };
+        /** SignalInfo */
+        SignalInfo: {
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Parameters */
+            parameters: components["schemas"]["SignalParameter"][];
+        };
+        /** SignalParameter */
+        SignalParameter: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            grid: components["schemas"]["Grid"] | null;
+            /** Fixed */
+            fixed: number | null;
+            /** Fit */
+            fit: boolean;
+        };
         /** SnrAwareParams */
         SnrAwareParams: {
             /**
@@ -915,6 +988,42 @@ export interface components {
              * @default 2
              */
             noise_percent: number;
+        };
+        /** T2Params */
+        T2Params: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "t2";
+            /**
+             * T2 (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            decay_constant: components["schemas"]["Grid"];
+        };
+        /** T2StarParams */
+        T2StarParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "t2star";
+            /**
+             * T2* (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            decay_constant: components["schemas"]["Grid"];
         };
         /** TgvParams */
         TgvParams: {

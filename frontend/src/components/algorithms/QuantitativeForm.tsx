@@ -2,6 +2,7 @@ import { useFormContext, useWatch } from "react-hook-form";
 import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlgorithmFields } from "./AlgorithmFields";
+import { SignalFields } from "./SignalFields";
 import type { CustomFormProps } from "./registry";
 
 export function QuantitativeForm({ algorithms, fields, renderField }: CustomFormProps) {
@@ -10,7 +11,8 @@ export function QuantitativeForm({ algorithms, fields, renderField }: CustomForm
   const selector = fields.find(({ key }) => key === "reconstruction");
   const solvers = algorithms.filter(({ id }) => selector?.enum?.includes(id));
   const solver = solvers.find(({ id }) => id === reconstruction);
-  const mappingKeys = new Set(algorithms.find(({ id }) => id === "quantitative")?.fields.map(({ key }) => key));
+  const mapping = algorithms.find(({ id }) => id === "quantitative");
+  const mappingKeys = new Set(mapping?.fields.map(({ key }) => key));
   const solverFields = solver?.fields.filter(({ key }) => !mappingKeys.has(key)) ?? [];
 
   function changeSolver(id: string) {
@@ -50,6 +52,7 @@ export function QuantitativeForm({ algorithms, fields, renderField }: CustomForm
         </div>
       )}
       {fields.filter(({ key }) => key !== "reconstruction").map(renderField)}
+      {mapping && <SignalFields mapping={mapping} renderField={renderField} />}
     </>
   );
 }

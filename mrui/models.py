@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field
 
 from mrui.algorithms import AlgorithmParams
+from mrui.algorithms.signals import Grid
 from mrui.job_status import JobStatus
 from mrui.reconstruction.base import Encoding
 
@@ -29,8 +30,21 @@ class ParameterField(BaseModel):
     minimum: float | None = None
     maximum: float | None = None
     enum: list[str] | None = None
-    option_labels: dict[str, str] | None = None
-    option_fields: dict[str, list[str]] | None = None
+
+
+class SignalParameter(BaseModel):
+    key: str
+    title: str
+    description: str | None
+    grid: Grid | None
+    fixed: float | None
+    fit: bool
+
+
+class SignalInfo(BaseModel):
+    model: str
+    label: str
+    parameters: list[SignalParameter]
 
 
 class AlgorithmInfo(BaseModel):
@@ -41,6 +55,8 @@ class AlgorithmInfo(BaseModel):
     description: str
     default_params: AlgorithmParams
     fields: list[ParameterField]
+    signal_models: list[SignalInfo] = []
+    grid_fields: list[ParameterField] = []
 
 
 class AlgorithmsResponse(BaseModel):

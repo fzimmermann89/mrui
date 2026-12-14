@@ -29,15 +29,3 @@ const optionLabels: Record<string, string> = {
 export function optionLabel(choice: string) {
   return optionLabels[choice] ?? choice.charAt(0).toUpperCase() + choice.slice(1);
 }
-
-export function hiddenOptionFields(fields: AlgorithmInfo["fields"], params: Record<string, unknown>) {
-  const hidden = new Set<string>();
-  for (const { key, option_fields: options } of fields) {
-    if (!options) continue;
-    const active = options[String(params[key])] ?? [];
-    for (const field of Object.values(options).flat()) {
-      if (!active.includes(field)) hidden.add(field);
-    }
-  }
-  return hidden;
-}

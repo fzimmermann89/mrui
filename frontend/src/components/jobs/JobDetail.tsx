@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { hiddenOptionFields, optionLabel } from "@/components/algorithms/registry";
+import { optionLabel } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams, Job } from "@/types";
@@ -31,9 +31,8 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
   const solver = params.algorithm === "quantitative"
     ? algorithms.find((item) => item.id === params.reconstruction)
     : undefined;
-  const hidden = hiddenOptionFields(algorithm?.fields ?? [], params);
-  return Object.entries(params)
-    .filter(([key, value]) => key !== "algorithm" && value != null && !hidden.has(key))
+  const rows = Object.entries(params)
+    .filter(([key, value]) => key !== "algorithm" && value != null && key !== "signal_model")
     .map(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
         ?? solver?.fields.find((field) => field.key === key);
@@ -41,9 +40,23 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
         label: field?.title ?? formatParamLabel(key),
         value: key === "reconstruction" && solver
           ? solver.name
-          : field?.option_labels?.[String(value)] ?? (field?.enum ? optionLabel(String(value)) : String(value)),
+          : field?.enum ? optionLabel(String(value)) : String(value),
       };
     });
+  if (params.algorithm === "quantitative") {
+    const { model, ...values } = params.signal_model;
+    const signal = algorithm?.signal_models.find((item) => item.model === model);
+    rows.push({ label: "Signal model", value: signal?.label ?? model });
+    for (const [key, value] of Object.entries(values)) {
+      const field = signal?.parameters.find((item) => item.key === key);
+      rows.push({
+        label: field?.title ?? key,
+        value: typeof value === "number" ? String(value)
+          : `${value.minimum}–${value.maximum}, ${value.samples} ${value.spacing}`,
+      });
+    }
+  }
+  return rows;
 }
 
 export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
