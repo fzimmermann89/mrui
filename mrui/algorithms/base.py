@@ -102,6 +102,20 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
         return self
 
 
+class RegularizedParams(AlgorithmParamsBase, frozen=True):
+    regularization: float = Field(
+        default=0.005,
+        ge=0,
+        allow_inf_nan=False,
+        description="Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.",
+    )
+    iterations: int = Field(
+        default=60,
+        ge=1,
+        description="Number of PDHG updates. Increase if the reconstruction has not converged.",
+    )
+
+
 class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     dcf: Literal["voronoi", "pipe"] = Field(
         default="voronoi",

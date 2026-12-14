@@ -1,11 +1,16 @@
 """Common encoding and intensity scale for regularized reconstructions."""
 
 import torch
+from mr2.algorithms.optimizers import cg
 from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import KData
 from mr2.operators import LinearOperator
 
-from mrui.algorithms.base import ReconstructionContext, coil_sensitivities
+from mrui.algorithms.base import (
+    ReconstructionContext,
+    RegularizedParams,
+    coil_sensitivities,
+)
 
 
 def encoding(context: ReconstructionContext, kdata: KData, csm: str) -> LinearOperator:
@@ -25,3 +30,13 @@ def image_scale(image: torch.Tensor) -> torch.Tensor:
         .quantile(0.99)
         .clamp_min(torch.finfo(values.dtype).eps)
     )
+
+
+def initial_image(
+    context: ReconstructionContext, kdata: KData, params: RegularizedParams
+):
+    op = encoding(context, kdata, params.csm_algorithm)
+    (rhs,) = op.H(kdata.data)
+    (image,) = cg(op.gram, rhs, max_iterations=5, tolerance=0)
+    dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
+    return op, image, params.regularization * image_scale(image), dims
