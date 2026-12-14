@@ -140,26 +140,30 @@ class TgvAlgorithm(ReconstructionAlgorithm[TgvParams]):
         context: ReconstructionContext = ReconstructionContext(),
     ) -> IData:
         op, image, weight, dims = initial_image(context, kdata, params)
-        gradient = FiniteDifferenceOp(dims)
-        # Jointly optimize the image and a vector field v with penalties on ∇x − v and Ev.
+        # MRtwo's tgv_reconstruction example, with the scan's encoding in place of the 2D FFT.
+        gradient = FiniteDifferenceOp(dims, mode="forward")
+        symmetric = SymmetrizedGradientOp(dims, mode="backward")
+        zero = ZeroOp()
         operator = LinearOperatorMatrix(
             (
-                (op, ZeroOp()),
-                (gradient, -1 * IdentityOp()),
-                (ZeroOp(), SymmetrizedGradientOp(dims)),
+                (op, zero),
+                (gradient, -IdentityOp()),
+                (zero, symmetric),
             )
         )
-        # Bound the block norm using ||gradient||² ≤ 4 per spatial axis.
+        fidelity = 0.5 * L2NormSquared(target=kdata.data)
+        first_order = L21Norm(group_dim=0, weight=weight)
+        second_order = L21Norm(
+            group_dim=(0, 1), weight=weight * params.second_order_ratio
+        )
+
+        # Account for non-unitary encoding and 3D gradients when choosing PDHG steps.
         norm = op.operator_norm(torch.randn_like(image), dim=None).amax()
         step = 0.95 / (norm.square() + 8 * len(dims) + 2).sqrt()
         result, _ = pdhg(
             primal_stepsize=step,
             dual_stepsize=step,
-            f=ProximableFunctionalSeparableSum(
-                L2NormSquared(target=kdata.data),
-                L21Norm(group_dim=0, weight=weight),
-                L21Norm(group_dim=(0, 1), weight=weight * params.second_order_ratio),
-            ),
+            f=fidelity | first_order | second_order,
             g=None,
             operator=operator,
             initial_values=(image, torch.zeros_like(gradient(image)[0])),
