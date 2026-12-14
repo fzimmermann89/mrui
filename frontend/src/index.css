@@ -105,29 +105,25 @@ body {
 .theme-toggle svg { width: 1rem; height: 1rem; }
 
 /* Give job details spare room without moving the controls for each filename. */
-@container job (width >= 880px) {
+@container job (width >= 1120px) {
   .job-header { flex-wrap: nowrap; }
   .job-meta { flex: 3 0 clamp(10rem, 19cqw, 21rem); max-width: 40cqw; }
-  .job-meta h2 { flex-shrink: 4; }
   .viewer-toolbar { flex-basis: max-content; }
 }
 .job-actions button { flex-shrink: 0; }
-@container job (width < 1350px) {
+@container job (width < 1440px) {
   .job-actions .tablet-up { display: none; }
 }
-@container job (width < 880px) {
+@container job (width < 1120px) {
   .job-meta { flex: 1; }
   .viewer-toolbar { order: 1; flex-basis: 100%; }
 }
-@container job (width < 520px) {
+@container job (width < 620px) {
   .job-header { padding-inline: 0.375rem; }
   .job-meta { flex-basis: 100%; }
   .job-actions button { padding-inline: 0.25rem; }
-}
-
-@container job (width < 620px) {
   .viewer-toolbar { flex-wrap: wrap; justify-content: flex-end; }
-  .viewer-selectors { flex-basis: 100%; justify-content: space-between; }
+  .viewer-selectors { flex-basis: max-content; justify-content: space-between; }
 }
 @media (max-width: 900px), (pointer: coarse) {
   .job-header :is(button, select), .index-control button { min-height: 2.25rem; min-width: 2.25rem; }

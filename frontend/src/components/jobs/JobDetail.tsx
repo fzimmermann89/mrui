@@ -106,7 +106,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span tabIndex={0} className="truncate cursor-help hover:text-[var(--color-foreground)]">
+              <span tabIndex={0} className="shrink-0 max-w-[45%] truncate cursor-help hover:text-[var(--color-foreground)]">
                 {algorithmName}
               </span>
             </TooltipTrigger>
