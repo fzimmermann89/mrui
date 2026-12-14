@@ -4,7 +4,7 @@ from mr2.algorithms.reconstruction import RegularizedIterativeSENSEReconstructio
 from mr2.data import IData, KData
 from pydantic import Field
 
-from mrui.algorithms.base import (
+from mrui.reconstruction.base import (
     DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionContext,

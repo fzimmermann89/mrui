@@ -39,6 +39,7 @@ the defaults (regularization `0.005`, `60` iterations). The original result stay
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
 You can also try iterative SENSE, GRAPPA, TV, TGV or plug-and-play with SNRAware-small.
+**Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
 GRAPPA needs Cartesian data with enough calibration samples. SNRAware downloads and
 caches its weights on first use.
 
@@ -80,7 +81,10 @@ For live frontend updates, install Node.js and run `npm ci --prefix frontend`, t
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
-[ALGORITHMS](mrui/algorithms/__init__.py). MRui builds the settings form from Pydantic fields.
+[ALGORITHMS](mrui/algorithms/__init__.py). Keep each method and its settings in one file under
+`mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+
+MRui builds the settings form from Pydantic fields.
 For a custom form, see [SenseForm](frontend/src/components/algorithms/SenseForm.tsx) and the
 [form registry](frontend/src/components/algorithms/registry.ts).
 

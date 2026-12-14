@@ -1,12 +1,13 @@
-"""Coil transforms shared by imaging and calibration data."""
+"""Shared coil transforms and slice ordering."""
 
 from pathlib import Path
 
 import h5py
 import ismrmrd
 import torch
-from mr2.data import KData, KNoise
+from mr2.data import IData, KData, KNoise
 from mr2.data.acq_filters import is_noise_acquisition
+from mr2.data.IHeader import ImageIdx
 from mr2.operators import PCACompressionOp
 
 
@@ -91,3 +92,34 @@ def preprocess(
         if calibration is not None:
             calibration = compress(calibration)
     return kdata, calibration
+
+
+def separate_slice_stacks[T: (IData, KData)](data: T) -> T:
+    """Restore (frame, slice) for complete 2D stacks acquired in the same order."""
+    if len(data.shape) != 5 or data.shape[-3] != 1:
+        return data
+    idx = (
+        ImageIdx.from_acqidx(data.header.acq_info.idx)
+        if isinstance(data, KData)
+        else data.header.idx
+    )
+    slices = idx.slice.flatten()
+    count = slices.unique().numel()
+    if (
+        slices.numel() != data.shape[0]
+        or not 1 < count < slices.numel()
+        or slices.numel() % count
+    ):
+        return data
+    stacks = slices.reshape(-1, count)
+    if (stacks != stacks[0]).any():
+        return data
+    for name, counter in idx.items():
+        if name == "slice" or counter.numel() == 1:
+            continue
+        if counter.numel() != slices.numel():
+            return data
+        values = counter.reshape(-1, count)
+        if (values != values[:, :1]).any():
+            return data
+    return data.rearrange("(b s) c z y x -> b s c z y x", s=count)

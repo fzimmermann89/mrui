@@ -298,7 +298,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
         };
@@ -491,7 +491,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**
@@ -544,6 +544,102 @@ export interface components {
         JobsListResponse: {
             /** Jobs */
             jobs: components["schemas"]["Job"][];
+        };
+        /** LowRankParams */
+        LowRankParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "low_rank";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
+             * @default walsh
+             * @enum {string}
+             */
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Density compensation
+             * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
+             * @default voronoi
+             * @enum {string}
+             */
+            dcf: "voronoi" | "pipe";
+            /**
+             * Pipe–Menon iterations
+             * @description More iterations refine density weights and increase preprocessing time.
+             * @default 10
+             */
+            dcf_iterations: number;
+            /**
+             * Mode
+             * @description Global shares structure across the full image. Local compares corresponding patches across frames.
+             * @default global
+             * @enum {string}
+             */
+            mode: "global" | "local";
+            /**
+             * Series axis
+             * @description Zero-based axis of frames, echoes or contrasts before the coil and spatial axes. Slices stay independent.
+             * @default 0
+             */
+            series_dim: number;
+            /**
+             * Local patch size
+             * @description Side length in pixels for 2D patches or voxels for 3D patches. Only used in Local mode.
+             * @default 8
+             */
+            patch_size: number;
+            /**
+             * Local patch stride
+             * @description Zero uses disjoint patches. Smaller steps increase overlap and may require less regularization.
+             * @default 0
+             */
+            stride: number;
+            /**
+             * Regularization
+             * @description Nuclear norm weight relative to the 99th percentile of the direct image magnitude. Retune when changing patch size or overlap.
+             * @default 0.02
+             */
+            regularization: number;
+            /**
+             * Iterations
+             * @description Maximum number of PDHG iterations.
+             * @default 60
+             */
+            iterations: number;
         };
         /** ParameterField */
         ParameterField: {

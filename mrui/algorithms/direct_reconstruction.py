@@ -3,7 +3,7 @@ from typing import Literal
 from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import IData, KData
 
-from mrui.algorithms.base import (
+from mrui.reconstruction.base import (
     DensityCompensationParams,
     ReconstructionAlgorithm,
     ReconstructionContext,

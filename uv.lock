@@ -959,7 +959,7 @@ wheels = [
 
 [[package]]
 name = "mrtwo"
-version = "0.261208"
+version = "0.261213"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cufinufft", marker = "sys_platform == 'linux'" },
@@ -982,9 +982,9 @@ dependencies = [
     { name = "tqdm" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/af/961a50a02e2ea47184a9dfeada26da25f15d79c2e7c42968562594aa185b/mrtwo-0.261208.tar.gz", hash = "sha256:e5f17ebca4d99aa9dc105d87fee49b4188fbacd27bde48de1eb749d686bee3b7", size = 382128 }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/62/48188ff8a85cf3131cbbb51baa88bb0f8e0bb820bbedbcf44ea5a095ec37/mrtwo-0.261213.tar.gz", hash = "sha256:5cba93123caec59e8d27b6bd6b1eaf8d85db06ef4e4da7183d898bd793a3fbb8", size = 385032, upload_time = "2026-12-13T23:52:17.808Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/23/8f87a784c37222439a89c1a8c56813a748469ab74f59d13e333af5dc2912/mrtwo-0.261208-py3-none-any.whl", hash = "sha256:c48eacea84eb83cda3e978f2b8a6e88931f5b9d17a7385fc8f143df625a19a22", size = 498847 },
+    { url = "https://files.pythonhosted.org/packages/c3/22/00906a4e341692068674d193ba4f92b432b2c793f2fda00146469bc8056f/mrtwo-0.261213-py3-none-any.whl", hash = "sha256:ae5a55af3b9a563ff41ecc63e8a10296d67c9f185529f2ef2bb527fc64894f82", size = 503562, upload_time = "2026-12-13T23:52:16.216Z" },
 ]
 
 [[package]]
@@ -1019,7 +1019,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.128.1" },
     { name = "h5py", specifier = ">=3.11.0" },
     { name = "huey", specifier = ">=2.5.3" },
-    { name = "mrtwo", specifier = ">=0.261208" },
+    { name = "mrtwo", specifier = ">=0.261213" },
     { name = "numpy", specifier = ">=2.1.0" },
     { name = "pydantic-settings", specifier = ">=2.12.0" },
     { name = "python-multipart", specifier = ">=0.0.22" },

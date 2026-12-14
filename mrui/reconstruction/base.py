@@ -16,7 +16,11 @@ from mr2.data.traj_calculators import (
 )
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mrui.algorithms.preprocessing import load_noise, preprocess
+from mrui.reconstruction.preprocessing import (
+    load_noise,
+    preprocess,
+    separate_slice_stacks,
+)
 
 
 @dataclass(frozen=True)
@@ -102,6 +106,20 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
         return self
 
 
+class RegularizedParams(AlgorithmParamsBase, frozen=True):
+    regularization: float = Field(
+        default=0.005,
+        ge=0,
+        allow_inf_nan=False,
+        description="Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.",
+    )
+    iterations: int = Field(
+        default=60,
+        ge=1,
+        description="Number of PDHG updates. Increase if the reconstruction has not converged.",
+    )
+
+
 class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     dcf: Literal["voronoi", "pipe"] = Field(
         default="voronoi",
@@ -149,32 +167,6 @@ def trajectory(
 ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
 
 
-def _separate_slice_stacks(image: IData) -> IData:
-    """Restore (frame, slice) for complete 2D stacks acquired in the same order."""
-    if len(image.shape) != 5 or image.shape[-3] != 1:
-        return image
-    slices = image.header.idx.slice.flatten()
-    count = slices.unique().numel()
-    if (
-        slices.numel() != image.shape[0]
-        or not 1 < count < slices.numel()
-        or slices.numel() % count
-    ):
-        return image
-    stacks = slices.reshape(-1, count)
-    if (stacks != stacks[0]).any():
-        return image
-    for name, counter in image.header.idx.items():
-        if name == "slice" or counter.numel() == 1:
-            continue
-        if counter.numel() != slices.numel():
-            return image
-        values = counter.reshape(-1, count)
-        if (values != values[:, :1]).any():
-            return image
-    return image.rearrange("(b s) c z y x -> b s c z y x", s=count)
-
-
 def reconstruct(
     input_path: Path,
     params: ParamsT,
@@ -220,7 +212,7 @@ def reconstruct(
         if kdata.data.is_cuda:
             torch.cuda.manual_seed(0)
         image = run(kdata, params, context)
-    return _separate_slice_stacks(image.cpu())
+    return separate_slice_stacks(image.cpu())
 
 
 class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
