@@ -9,12 +9,12 @@ from mr2.operators import (
 )
 from mr2.operators.functionals import L1Norm, L2NormSquared
 
-from mrui.algorithms.base import (
+from mrui.reconstruction.base import (
     ReconstructionAlgorithm,
     ReconstructionContext,
     RegularizedParams,
 )
-from mrui.algorithms.iterative import initial_image
+from mrui.reconstruction.initialization import initial_image
 
 
 class WaveletParams(RegularizedParams, frozen=True):

@@ -7,10 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from mr2.data import KData
 
-from mrui.algorithms.base import trajectory
 from mrui.api.common import batch_indices_for, require_input, require_job
 from mrui.deps import get_settings
 from mrui.models import Job
+from mrui.reconstruction.base import trajectory
 from mrui.settings import Settings
 
 router = APIRouter()

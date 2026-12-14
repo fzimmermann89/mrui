@@ -83,7 +83,10 @@ For live frontend updates, install Node.js and run `npm ci --prefix frontend`, t
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
-[ALGORITHMS](mrui/algorithms/__init__.py). MRui builds the settings form from Pydantic fields.
+[ALGORITHMS](mrui/algorithms/__init__.py). Keep each method and its settings in one file under
+`mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+
+MRui builds the settings form from Pydantic fields.
 For a custom form, see [SenseForm](frontend/src/components/algorithms/SenseForm.tsx) and the
 [form registry](frontend/src/components/algorithms/registry.ts).
 

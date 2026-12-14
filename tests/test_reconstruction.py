@@ -20,12 +20,12 @@ from mr2.data import (
 from mr2.data.AcqInfo import AcqIdx, AcqInfo
 from mr2.data.IHeader import ImageIdx
 
-from mrui.algorithms.preprocessing import preprocess
 from mrui.api import jobs, kspace, results
 from mrui.api.algorithms import list_algorithms
 from mrui.deps import get_huey
 from mrui.job_status import JobStatus
 from mrui.models import DownloadFormat
+from mrui.reconstruction.preprocessing import preprocess
 from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
 

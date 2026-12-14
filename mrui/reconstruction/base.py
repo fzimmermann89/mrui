@@ -16,7 +16,7 @@ from mr2.data.traj_calculators import (
 )
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from mrui.algorithms.preprocessing import load_noise, preprocess
+from mrui.reconstruction.preprocessing import load_noise, preprocess
 
 
 @dataclass(frozen=True)

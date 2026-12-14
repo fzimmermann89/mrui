@@ -7,8 +7,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field
 
 from mrui.algorithms import AlgorithmParams
-from mrui.algorithms.base import Encoding
 from mrui.job_status import JobStatus
+from mrui.reconstruction.base import Encoding
 
 
 class DownloadFormat(str, Enum):

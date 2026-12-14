@@ -7,8 +7,9 @@ from importlib.metadata import version
 from inspect import getsource, isfunction
 from io import StringIO
 
-from mrui.algorithms import base, get_algorithm, preprocessing
+from mrui.algorithms import get_algorithm
 from mrui.models import Job
+from mrui.reconstruction import base, preprocessing
 
 
 def _settings(job: Job) -> str:
@@ -51,11 +52,11 @@ def reconstruction_script(job: Job) -> str:
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
     for obj in vars(solver).values():
-        if isfunction(obj) and obj.__module__.startswith("mrui.algorithms."):
+        if isfunction(obj) and obj.__module__.startswith("mrui.reconstruction."):
             modules.add(sys.modules[obj.__module__])
 
     imports: list[ast.Import | ast.ImportFrom] = []
-    for module in sorted(modules, key=lambda m: m.__name__):
+    for module in sorted(modules, key=lambda m: m.__name__.rsplit(".", 1)[-1]):
         source = getsource(module)
         nodes = ast.parse(source).body
         if module is not base:

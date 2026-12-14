@@ -1,4 +1,4 @@
-"""Common encoding and intensity scale for regularized reconstructions."""
+"""Build the encoding operator, estimate image scale and initialize iterative solvers."""
 
 import torch
 from mr2.algorithms.optimizers import cg
@@ -6,7 +6,7 @@ from mr2.algorithms.reconstruction import DirectReconstruction
 from mr2.data import KData
 from mr2.operators import LinearOperator
 
-from mrui.algorithms.base import (
+from mrui.reconstruction.base import (
     ReconstructionContext,
     RegularizedParams,
     coil_sensitivities,

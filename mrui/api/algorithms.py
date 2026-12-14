@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
 from mrui.algorithms import ALGORITHMS
-from mrui.algorithms.base import DensityCompensationParams
 from mrui.models import AlgorithmInfo, AlgorithmsResponse, ParameterField
+from mrui.reconstruction.base import DensityCompensationParams
 
 router = APIRouter()
 
