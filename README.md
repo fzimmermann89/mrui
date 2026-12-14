@@ -85,8 +85,7 @@ After frontend changes, run `npm run build --prefix frontend` and commit the upd
 `mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
 
 MRui builds the settings form from Pydantic fields.
-For a custom form, see [SenseForm](frontend/src/components/algorithms/SenseForm.tsx) and the
-[form registry](frontend/src/components/algorithms/registry.ts).
+See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.
 
 Explore the [API docs](http://localhost:8000/docs) while MRui is running.
 For MCP over stdio, run `uv run --isolated --only-group mcp python -m mrui.mcp_server` from the repository root.

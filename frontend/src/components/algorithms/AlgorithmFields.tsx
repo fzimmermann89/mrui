@@ -77,7 +77,7 @@ export function AlgorithmFields({ algorithm, embeddedTrajectory }: Props) {
       {shared.map(renderField)}
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
-          {CustomForm ? <CustomForm fields={specific} /> : specific.map(renderField)}
+          {CustomForm ? <CustomForm fields={specific} renderField={renderField} /> : specific.map(renderField)}
         </div>
       )}
       {dcf === "pipe" && iterations && renderField(iterations)}
