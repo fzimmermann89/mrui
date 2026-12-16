@@ -58,6 +58,23 @@ The UI builds its controls from the parameter model. The API and worker both
 execute this code, so only administrators should have write access. Outside
 Docker, set `MRUI_ALGORITHMS_DIR` to the folder.
 
+## Cloud Run demo
+
+Sign in with `gcloud auth login` and select a billing-enabled project with
+`gcloud config set project PROJECT_ID`. Run setup once, then deploy from the repository root.
+Set `MRUI_IMAGE` to deploy a specific image instead of the published `latest` tag.
+
+```sh
+./deploy-cloudrun.sh --setup  # Set a password for the demo user
+./deploy-cloudrun.sh          # CPU, or use --gpu for an NVIDIA L4
+```
+
+Open the URL printed by `gcloud` and sign in as `demo`. Setup stores the account
+in Secret Manager. The public sign-in page can wake the service and incur charges.
+The service scales to zero when idle. **Jobs, files and sessions disappear when
+the instance stops.** Use public demo data only. For scans over the 32 MiB
+HTTP/1 request limit, use a Zenodo link.
+
 ## Multiple users
 
 MRui defaults to local use without a login. To enable private accounts, set
