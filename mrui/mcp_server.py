@@ -16,6 +16,12 @@ api = httpx.Client(
 )
 
 
+if username := os.getenv("MRUI_USERNAME"):
+    api.post(
+        "login", json={"username": username, "password": os.environ["MRUI_PASSWORD"]}
+    ).raise_for_status()
+
+
 def _response(response: httpx.Response) -> dict[str, Any]:
     if response.is_client_error:
         raise ValueError(response.json()["detail"])

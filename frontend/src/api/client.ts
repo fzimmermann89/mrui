@@ -21,6 +21,7 @@ const API_BASE = "/api";
 // Fetch all jobs
 async function fetchJobs(): Promise<JobsListResponse> {
   const res = await fetch(`${API_BASE}/jobs`);
+  if (res.status === 401) window.location.reload();
   if (!res.ok) throw new Error("Failed to fetch jobs");
   return res.json();
 }

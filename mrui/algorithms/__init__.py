@@ -9,7 +9,11 @@ from mrui.algorithms.quantitative import QuantitativeAlgorithm
 from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionAlgorithm
 
 ALGORITHMS = (*IMAGE_ALGORITHMS, QuantitativeAlgorithm())
-_BY_ID = {algorithm.id: algorithm for algorithm in ALGORITHMS}
+_BY_ID = {}
+for algorithm in ALGORITHMS:
+    if algorithm.id in _BY_ID:
+        raise ValueError(f"Duplicate algorithm ID: {algorithm.id}")
+    _BY_ID[algorithm.id] = algorithm
 
 
 def get_algorithm(algorithm_id: str) -> ReconstructionAlgorithm:

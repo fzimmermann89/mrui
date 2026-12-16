@@ -23,6 +23,64 @@ Jobs run in the background. You can close the tab and return later.
 MRui stores jobs under `/tmp/mrui` by default. To keep scans and results across reboots,
 set `MRUI_INPUTS_DIR` and `MRUI_RESULTS_DIR` to persistent directories before starting the server.
 
+## Docker
+
+```sh
+docker run -d --name mrui -p 127.0.0.1:8000:8000 -v mrui-data:/data \
+  ghcr.io/fzimmermann89/mrui:latest
+```
+
+Open [localhost:8000](http://localhost:8000). Add `--gpus all` before the image
+name to use CUDA with the NVIDIA Container Toolkit. The Linux amd64 image
+includes the UI and worker. The volume keeps scans, results, weights and the queue.
+
+For private accounts, use [compose.yaml](compose.yaml) and run
+`docker compose up -d`, then `docker compose exec mrui python -m mrui.users add alice`.
+The initial account file is empty. To supply your own, mount a directory writable
+by UID 1000 at `/data/config` with `users.json` inside.
+
+Each commit on `main` gets a UTC image tag like `0.261216.0830` and a
+`sha-<full commit hash>` tag. Use the SHA to distinguish builds in the same minute.
+
+### Mount an algorithm
+
+Mount a trusted folder with `-v "$PWD/algorithms:/algorithms:ro"` or uncomment
+the mount in [compose.yaml](compose.yaml). Copy [sense.py](mrui/algorithms/sense.py)
+into that folder, replace both occurrences of `"sense"` with a unique ID and
+change the display name. Register the instance at the end of the file.
+
+```python
+algorithm = SenseAlgorithm()
+```
+
+Restart MRui after editing the files. Each Python file supplies one algorithm.
+The UI builds its controls from the parameter model. The API and worker both
+execute this code, so only administrators should have write access. Outside
+Docker, set `MRUI_ALGORITHMS_DIR` to the folder.
+
+## Multiple users
+
+MRui defaults to local use without a login. To enable private accounts, set
+`MRUI_USERS_FILE` for both account management and the server. Keep the file
+in a private, writable directory outside the repository. It stores account IDs,
+salted password hashes and expiring session hashes.
+
+```sh
+export MRUI_USERS_FILE="$HOME/.local/share/mrui/users.json"
+uv run python -m mrui.users add alice
+uv run prod
+```
+
+Use `uv run python -m mrui.users passwd alice` to change a password and sign
+that user out. `uv run python -m mrui.users remove alice` revokes access and
+leaves the files on disk. If the configured account file is missing or invalid,
+access is blocked. Unset `MRUI_USERS_FILE` for the separate single-user workspace.
+
+For a shared server, keep MRui on localhost behind an HTTPS proxy that forwards
+the original Host and scheme and rate-limits `/api/login`. API clients can POST
+`username` and `password` as JSON to `/api/login` and reuse the session cookie
+for 12 hours. For MCP, set `MRUI_USERNAME` and `MRUI_PASSWORD` in the client environment.
+
 ## Try a radial scan
 
 Use the 96-spoke scan from the [PTB radial dataset](https://zenodo.org/records/14617082).

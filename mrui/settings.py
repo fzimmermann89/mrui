@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +11,8 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    users_file: Path | None = None
+    algorithms_dir: Path | None = None
     results_dir: str = "/tmp/mrui/results"
     inputs_dir: str = "/tmp/mrui/inputs"
 
