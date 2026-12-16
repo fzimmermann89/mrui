@@ -77,7 +77,11 @@ leaves the files on disk. If the configured account file is missing or invalid,
 access is blocked. Unset `MRUI_USERS_FILE` for the separate single-user workspace.
 
 For a shared server, keep MRui on localhost behind an HTTPS proxy that forwards
-the original Host and scheme and rate-limits `/api/login`. API clients can POST
+the original `Host`, sets `X-Forwarded-Proto: https` and rate-limits `/api/login`.
+In Docker, set `FORWARDED_ALLOW_IPS` to the proxy IP seen by the container
+so HTTPS sign-in works. See [Uvicorn settings](https://uvicorn.dev/settings/#http).
+
+API clients can POST
 `username` and `password` as JSON to `/api/login` and reuse the session cookie
 for 12 hours. For MCP, set `MRUI_USERNAME` and `MRUI_PASSWORD` in the client environment.
 

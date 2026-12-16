@@ -121,36 +121,32 @@ def main() -> None:
     name = args.username
     if not name.strip():
         parser.error("Username cannot be empty")
-    try:
-        account = _read(path).get(name)
-        if args.action == "add" and account:
-            parser.error(f"{name} already exists. Use passwd to change the password")
-        if args.action != "add" and not account:
-            parser.error(f"Unknown user {name}")
+    password = None
+    if args.action != "remove":
+        action = "Add user" if args.action == "add" else "Change password for"
+        print(f"{action} {name}")
+        password = getpass("New password: ")
+        if not password or password != getpass("Repeat password: "):
+            parser.error("Passwords must match and cannot be empty")
 
-        replacement = None
-        if args.action != "remove":
-            action = "Add user" if args.action == "add" else "Change password for"
-            print(f"{action} {name}")
-            password = getpass("New password: ")
-            if not password or password != getpass("Repeat password: "):
-                parser.error("Passwords must match and cannot be empty")
+    try:
+        with _edit(path) as accounts:
+            account = accounts.get(name)
+            if args.action == "add" and account:
+                parser.error(f"{name} already exists. Use passwd to change the password")
+            if args.action != "add" and not account:
+                parser.error(f"Unknown user {name}")
+            if password is None:
+                del accounts[name]
+                return
+
             salt = secrets.token_hex(16)
-            replacement = Account(
+            accounts[name] = Account(
                 id=account["id"] if account else secrets.token_hex(16),
                 salt=salt,
                 scrypt=_password_hash(password, salt),
                 sessions={},
             )
-
-        with _edit(path) as accounts:
-            # Do not overwrite another admin's changes made during the prompt.
-            if accounts.get(name) != account:
-                parser.error("Account changed. Try again")
-            if replacement is None:
-                del accounts[name]
-            else:
-                accounts[name] = replacement
     except (OSError, ValueError):
         parser.error(f"Cannot read or update account file {path}")
 
