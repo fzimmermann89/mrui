@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { isActive } from "@/lib/jobStatus";
 import type {
   Job,
   JobsListResponse,
@@ -168,7 +169,8 @@ export function useJobs() {
   return useQuery({
     queryKey: ["jobs"],
     queryFn: fetchJobs,
-    refetchInterval: 3000, // Poll every 3 seconds
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => state.data?.jobs.some(isActive) ? 3000 : false,
     staleTime: 1000,
   });
 }
@@ -178,14 +180,8 @@ export function useJob(jobId: string | undefined) {
     queryKey: ["job", jobId],
     queryFn: () => fetchJob(jobId!),
     enabled: !!jobId,
-    refetchInterval: (query) => {
-      // Stop polling when job is in a terminal state
-      const status = query.state.data?.status;
-      if (status === "finished" || status === "failed" || status === "canceled" || status === "stopped") {
-        return false;
-      }
-      return 2000;
-    },
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) => state.data && isActive(state.data) ? 2000 : false,
     staleTime: 500,
   });
 }

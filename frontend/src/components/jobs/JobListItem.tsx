@@ -1,7 +1,7 @@
 import { Ban, Trash2 } from "lucide-react";
 import { useAbortJob, useDeleteJob } from "@/api/client";
 import type { Job } from "@/types";
-import { isActive, jobStatus } from "./jobStatus";
+import { isActive, jobStatus } from "@/lib/jobStatus";
 
 interface JobListItemProps {
   job: Job;
