@@ -1,0 +1,48 @@
+name: Publish to GHCR
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Publish each new main commit in order
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          revisions="$GITHUB_SHA"
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            revisions=$(git rev-list --first-parent --reverse "$BEFORE..$GITHUB_SHA")
+          fi
+
+          for sha in $revisions; do
+            git checkout --detach "$sha"
+            version=$(date -u -d "@$(git show -s --format=%ct HEAD)" +0.%y%m%d.%H%M)
+            docker buildx build --platform linux/amd64 --push \
+              --tag "$image:sha-$sha" --tag "$image:$version" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$sha" \
+              --label "org.opencontainers.image.version=$version" .
+          done
+
+          # A newer push may have finished while these images were building.
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            docker buildx imagetools create --tag "$image:latest" "$image:sha-$GITHUB_SHA"
+          fi
