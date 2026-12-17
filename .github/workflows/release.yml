@@ -47,8 +47,8 @@ jobs:
       - name: Build Python distributions
         run: uv build
 
-      - name: Package frontend dist
-        run: tar -czf mrui-frontend-dist.tar.gz -C frontend dist
+      - name: Package bundled frontend
+        run: tar -czf mrui-frontend-dist.tar.gz -C mrui static
 
       - name: Upload python distributions
         uses: actions/upload-artifact@v4
