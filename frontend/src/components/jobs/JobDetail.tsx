@@ -1,5 +1,5 @@
 import { Activity, type ReactNode, useState } from "react";
-import { isActive, jobStatus } from "./jobStatus";
+import { isActive, jobStatus } from "@/lib/jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
 import { getDownloadUrl, getInputDownloadUrl, getScriptDownloadUrl } from "@/api/client";

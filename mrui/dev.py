@@ -27,7 +27,7 @@ def _spawn(name: str, command: list[str], cwd: Path) -> subprocess.Popen[bytes]:
 
 
 def _build_frontend_command() -> list[str]:
-    return ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    return ["npm", "run", "dev", "--", "--host", "127.0.0.1"]
 
 
 def _build_api_command(*, dev_mode: bool) -> list[str]:
@@ -38,7 +38,7 @@ def _build_api_command(*, dev_mode: bool) -> list[str]:
         "uvicorn",
         "mrui.main:app",
         "--host",
-        os.getenv("MRUI_HOST", "0.0.0.0"),
+        os.getenv("MRUI_HOST", "127.0.0.1"),
         "--port",
         os.getenv("MRUI_PORT", "8000"),
     ]

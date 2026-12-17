@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Plus, Sun, Moon, Monitor, Menu, X } from "lucide-react";
+import { sessionChanged } from "@/api/session";
 import { Button } from "@/components/ui/button";
 import { JobList } from "@/components/jobs/JobList";
 
 interface MainLayoutProps {
   children: ReactNode;
+  username: string | null;
   selectedJobId: string | null;
   onSelectJob: (jobId: string | null) => void;
 }
@@ -56,8 +58,9 @@ export function JobsButton() {
   );
 }
 
-export function MainLayout({ children, selectedJobId, onSelectJob }: MainLayoutProps) {
+export function MainLayout({ children, username, selectedJobId, onSelectJob }: MainLayoutProps) {
   const { theme, setTheme } = useTheme();
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
   const [drawer, setDrawer] = useState(compact.matches);
 
@@ -66,6 +69,16 @@ export function MainLayout({ children, selectedJobId, onSelectJob }: MainLayoutP
     compact.addEventListener("change", update);
     return () => compact.removeEventListener("change", update);
   }, []);
+
+  async function signOut() {
+    try {
+      const response = await fetch("/api/logout", { method: "POST" });
+      if (response.ok || response.status === 401) return sessionChanged();
+    } catch {
+      // Keep the session visible if the server could not revoke it.
+    }
+    setLogoutFailed(true);
+  }
 
   function selectJob(id: string | null) {
     if (drawer) sidebar.current?.hidePopover();
@@ -100,6 +113,13 @@ export function MainLayout({ children, selectedJobId, onSelectJob }: MainLayoutP
         <div className="flex-1 overflow-y-auto">
           <JobList selectedJobId={selectedJobId} onSelectJob={selectJob} />
         </div>
+        {logoutFailed && <p role="alert" className="px-3 text-destructive">Could not sign out. Try again.</p>}
+        {username && (
+          <footer className="flex items-center justify-between gap-2 border-t px-3 py-1 text-xs">
+            <span className="truncate" title={username}>{username}</span>
+            <Button variant="ghost" size="sm" onClick={signOut}>Sign out</Button>
+          </footer>
+        )}
       </aside>
       <main className="flex-1 overflow-auto">{children}</main>
     </div>

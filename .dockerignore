@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!uv.lock
+!mrui/
+!mrui/**
+mrui/**/__pycache__/
+mrui/**/*.pyc

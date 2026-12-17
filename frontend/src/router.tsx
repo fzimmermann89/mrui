@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { fetchSession } from "@/api/session";
+import { SignIn } from "@/components/SignIn";
 import { useState } from "react";
 import {
   Outlet,
@@ -18,10 +21,18 @@ const rootRoute = createRootRoute({
 
 function RootComponent() {
   const [selection, setSelection] = useState<string | Job | null>(null);
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: fetchSession,
+    retry: false,
+  });
+  if (session.isPending) return null;
+  if (session.isError) return <p role="alert" className="p-4">Could not reach MRui</p>;
+  if (session.data === false) return <SignIn />;
   const selectedJobId = typeof selection === "string" ? selection : selection?.id ?? null;
 
   return (
-    <MainLayout selectedJobId={selectedJobId} onSelectJob={setSelection}>
+    <MainLayout username={session.data} selectedJobId={selectedJobId} onSelectJob={setSelection}>
       {typeof selection === "string" ? (
         <JobDetail key={selection} jobId={selection} onReconstruct={setSelection} />
       ) : (

@@ -1,0 +1,18 @@
+services:
+  mrui:
+    image: ghcr.io/fzimmermann89/mrui:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - mrui-data:/data
+      # - ./algorithms:/algorithms:ro
+    environment:
+      # For HTTPS, set this to the proxy address seen by the container.
+      # FORWARDED_ALLOW_IPS: "172.18.0.1"
+      MRUI_USERS_FILE: /data/config/users.json
+    # Uncomment on hosts with the NVIDIA Container Toolkit.
+    # gpus: all
+
+volumes:
+  mrui-data:
