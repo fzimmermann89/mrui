@@ -36,12 +36,12 @@ includes the UI and worker. The volume keeps scans, results, weights and the que
 
 By default anyone who can reach MRui can access all jobs. For one password-protected
 workspace, set `MRUI_PASSWORD` and optionally `MRUI_USERNAME` (default `demo`).
-Docker Compose and TrueNAS can pass them through the app environment.
+In Docker Compose or TrueNAS, replace the example password before deploying.
 
 ```yaml
 environment:
-  MRUI_USERNAME: terra
-  MRUI_PASSWORD: ${MRUI_PASSWORD:?Set a password}
+  MRUI_USERNAME: mriu
+  MRUI_PASSWORD: mrui
 ```
 
 This keeps existing jobs in place. Restarting signs everyone out. Use these settings
