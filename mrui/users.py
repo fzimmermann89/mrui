@@ -110,6 +110,21 @@ def logout(path: Path, token: str) -> None:
             account["sessions"].pop(key, None)
 
 
+def new_account(password: str, user_id: str | None = None) -> Account:
+    salt = secrets.token_hex(16)
+    return Account(
+        id=user_id or secrets.token_hex(16),
+        salt=salt,
+        scrypt=_password_hash(password, salt),
+        sessions={},
+    )
+
+
+def single_user(path: Path, username: str, password: str) -> None:
+    with _edit(path) as accounts:
+        accounts[username] = new_account(password)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Manage local MRui accounts")
     parser.add_argument("action", choices=["add", "passwd", "remove"])
@@ -133,20 +148,16 @@ def main() -> None:
         with _edit(path) as accounts:
             account = accounts.get(name)
             if args.action == "add" and account:
-                parser.error(f"{name} already exists. Use passwd to change the password")
+                parser.error(
+                    f"{name} already exists. Use passwd to change the password"
+                )
             if args.action != "add" and not account:
                 parser.error(f"Unknown user {name}")
             if password is None:
                 del accounts[name]
                 return
 
-            salt = secrets.token_hex(16)
-            accounts[name] = Account(
-                id=account["id"] if account else secrets.token_hex(16),
-                salt=salt,
-                scrypt=_password_hash(password, salt),
-                sessions={},
-            )
+            accounts[name] = new_account(password, account["id"] if account else None)
     except (OSError, ValueError):
         parser.error(f"Cannot read or update account file {path}")
 

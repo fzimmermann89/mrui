@@ -1,9 +1,11 @@
+import os
 import sys
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from mrui import users
+from mrui import dev, users
 from mrui.deps import get_huey, server_settings
 from mrui.main import app
 
@@ -75,3 +77,33 @@ def test_private_jobs(tmp_path, monkeypatch):
     assert client.get("/api/jobs").status_code == 401
     path.unlink()
     assert client.get("/api/jobs").status_code == 401
+
+
+@pytest.mark.parametrize("username", [None, "terra"])
+def test_single_user_login(monkeypatch, tmp_path, username):
+    expected = username or "mrui"
+
+    def run(mode):
+        server_settings.cache_clear()
+        client = TestClient(app)
+        assert client.get("/api/jobs").status_code == 401
+        credentials = {"username": expected, "password": "test-password"}
+        assert client.post("/api/login", json=credentials).status_code == 204
+        assert client.get("/api/session").json() == expected
+        assert client.get("/api/jobs").status_code == 200
+        return 0
+
+    monkeypatch.setattr(dev, "_run", run)
+    with patch.dict(
+        os.environ,
+        MRUI_PASSWORD="test-password",
+        MRUI_RESULTS_DIR=str(tmp_path),
+    ):
+        if username is None:
+            os.environ.pop("MRUI_USERNAME", None)
+        else:
+            os.environ["MRUI_USERNAME"] = username
+        try:
+            dev.main(["prod"])
+        finally:
+            server_settings.cache_clear()
