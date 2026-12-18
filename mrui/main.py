@@ -23,8 +23,8 @@ async def user_workspace(
     """Authenticate before parsing uploads and scope every job path to the account."""
     settings = server_settings()
     request.state.username = None
-    if not settings.users_file:
-        request.state.settings = settings
+    request.state.settings = settings
+    if not settings.auth_file:
         return await call_next(request)
     path = request.scope["path"].removeprefix(request.scope.get("root_path", ""))
     if not path.startswith("/api/"):
@@ -38,7 +38,7 @@ async def user_workspace(
     if path not in {"/api/login", "/api/health"}:
         token = request.cookies.get(auth.COOKIE)
         account = (
-            await run_in_threadpool(users.session, settings.users_file, token)
+            await run_in_threadpool(users.session, settings.auth_file, token)
             if token
             else None
         )
@@ -46,12 +46,13 @@ async def user_workspace(
             return JSONResponse({"detail": "Sign in required"}, status_code=401)
         username, user_id = account
         request.state.username = username
-        request.state.settings = settings.model_copy(
-            update={
-                "inputs_dir": str(Path(settings.inputs_dir) / user_id),
-                "results_dir": str(Path(settings.results_dir) / user_id),
-            }
-        )
+        if settings.users_file:
+            request.state.settings = settings.model_copy(
+                update={
+                    "inputs_dir": str(Path(settings.inputs_dir) / user_id),
+                    "results_dir": str(Path(settings.results_dir) / user_id),
+                }
+            )
 
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"

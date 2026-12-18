@@ -34,6 +34,19 @@ Open [localhost:8000](http://localhost:8000). Add `--gpus all` before the image
 name to use CUDA with the NVIDIA Container Toolkit. The Linux amd64 image
 includes the UI and worker. The volume keeps scans, results, weights and the queue.
 
+By default anyone who can reach MRui can access all jobs. For one password-protected
+workspace, set `MRUI_PASSWORD` and optionally `MRUI_USERNAME` (default `demo`).
+Docker Compose and TrueNAS can pass them through the app environment.
+
+```yaml
+environment:
+  MRUI_USERNAME: terra
+  MRUI_PASSWORD: ${MRUI_PASSWORD:?Set a password}
+```
+
+This keeps existing jobs in place. Restarting signs everyone out. Use these settings
+with the Docker image, `uv run prod` or `uv run dev`. Omit `MRUI_USERS_FILE` in this mode.
+
 For private accounts, use [compose.yaml](compose.yaml) and run
 `docker compose up -d`, then `docker compose exec mrui python -m mrui.users add alice`.
 The initial account file is empty. To supply your own, mount a directory writable

@@ -15,7 +15,7 @@ class Credentials(BaseModel):
 
 @router.post("/login", status_code=204)
 def login(credentials: Credentials, request: Request, response: Response) -> None:
-    path = server_settings().users_file
+    path = server_settings().auth_file
     if not path:
         raise HTTPException(404)
     token = users.login(
@@ -41,7 +41,7 @@ def current_user(request: Request) -> str | None:
 
 @router.post("/logout", status_code=204)
 def logout(request: Request, response: Response) -> None:
-    path = server_settings().users_file
+    path = server_settings().auth_file
     if path:
         users.logout(path, request.cookies[COOKIE])
     response.delete_cookie(COOKIE, path="/api")
