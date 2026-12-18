@@ -79,24 +79,30 @@ def test_private_jobs(tmp_path, monkeypatch):
     assert client.get("/api/jobs").status_code == 401
 
 
-def test_single_user_login(monkeypatch, tmp_path):
+@pytest.mark.parametrize("username", [None, "terra"])
+def test_single_user_login(monkeypatch, tmp_path, username):
+    expected = username or "mrui"
+
     def run(mode):
         server_settings.cache_clear()
         client = TestClient(app)
         assert client.get("/api/jobs").status_code == 401
-        credentials = {"username": "terra", "password": "test-password"}
+        credentials = {"username": expected, "password": "test-password"}
         assert client.post("/api/login", json=credentials).status_code == 204
-        assert client.get("/api/session").json() == "terra"
+        assert client.get("/api/session").json() == expected
         assert client.get("/api/jobs").status_code == 200
         return 0
 
     monkeypatch.setattr(dev, "_run", run)
     with patch.dict(
         os.environ,
-        MRUI_USERNAME="terra",
         MRUI_PASSWORD="test-password",
         MRUI_RESULTS_DIR=str(tmp_path),
     ):
+        if username is None:
+            os.environ.pop("MRUI_USERNAME", None)
+        else:
+            os.environ["MRUI_USERNAME"] = username
         try:
             dev.main(["prod"])
         finally:

@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     password = os.environ.pop("MRUI_PASSWORD", None)
     if password is None and "MRUI_USERNAME" not in os.environ:
         return _run(args.mode)
-    username = os.environ.pop("MRUI_USERNAME", "demo")
+    username = os.environ.pop("MRUI_USERNAME", "mrui")
     if not password or not username.strip():
         parser.error("Set MRUI_PASSWORD and optionally MRUI_USERNAME")
     if Settings().users_file:

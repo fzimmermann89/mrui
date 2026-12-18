@@ -35,8 +35,8 @@ name to use CUDA with the NVIDIA Container Toolkit. The Linux amd64 image
 includes the UI and worker. The volume keeps scans, results, weights and the queue.
 
 By default anyone who can reach MRui can access all jobs. For one password-protected
-workspace, set `MRUI_PASSWORD` and optionally `MRUI_USERNAME` (default `demo`).
-In Docker Compose or TrueNAS, replace the example password before deploying.
+workspace, set `MRUI_PASSWORD` and optionally `MRUI_USERNAME` (default `mrui`).
+Replace the example password before deploying.
 
 ```yaml
 environment:
