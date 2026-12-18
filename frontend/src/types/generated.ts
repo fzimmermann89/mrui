@@ -349,7 +349,7 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["CardiacMRFParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
             /**
@@ -390,6 +390,58 @@ export interface components {
             algorithm: string;
             /** Params */
             params?: string | null;
+        };
+        /** CardiacMRFParams */
+        CardiacMRFParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "cardiac_mrf";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Estimate one set of maps from all heartbeats to preserve phase across frames.
+             * @default inati
+             * @enum {string}
+             */
+            csm_algorithm: "inati" | "walsh";
+            /**
+             * SENSE iterations
+             * @description Maximum number of conjugate gradient steps per frame.
+             * @default 10
+             */
+            iterations: number;
         };
         /**
          * CreateJobResponse
@@ -598,7 +650,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"] | components["schemas"]["QuantitativeParams"] | components["schemas"]["CardiacMRFParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**

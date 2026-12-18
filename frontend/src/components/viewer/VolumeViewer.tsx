@@ -19,6 +19,7 @@ interface VolumeViewerProps {
 }
 
 const planes: Orientation[] = ["yx", "zx", "zy"];
+const defaultColormaps: Record<string, ColormapName> = { "T1 (ms)": "viridis", "T2 (ms)": "navia" };
 const button =
   "inline-flex items-center gap-1.5 px-2.5 h-7 rounded text-xs font-medium hover:bg-[var(--color-muted)] disabled:opacity-30 aria-pressed:bg-brand aria-pressed:text-white";
 
@@ -38,7 +39,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const [batch, setBatch] = useState(() => batchDims.map(() => 0));
   const [position, setPosition] = useState(() => size.map((n) => Math.floor(n / 2)));
   const [view, setView] = useState<Orientation | "linked">(planes[size.indexOf(1)] ?? "yx");
-  const [colormap, setColormap] = useState<ColormapName>("gray");
+  const [colormaps, setColormaps] = useState<Record<string, ColormapName>>({});
   const [windows, setWindows] = useState<Record<string, Preset | Point>>({});
   const [offsets, setOffsets] = useState<Partial<Record<Orientation, Point>>>({});
   const [statsBatch, setStatsBatch] = useState(batch);
@@ -56,7 +57,9 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const spacing = stats.data?.spacing ?? [1, 1, 1];
 
   const linked = view === "linked";
-  const mapAxis = job.params.algorithm === "quantitative" ? job.params.series_dim : -1;
+  const mapAxis = labels.indexOf("Map");
+  const map = stats.data?.map_labels[batch[mapAxis]] ?? "";
+  const colormap = colormaps[map] ?? defaultColormaps[map] ?? "gray";
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
   const scrollBatch = !is3D && stackAxis < 0 && mapAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;
@@ -130,7 +133,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
       setSmooth(false);
       resetWindows();
       setInvert(false);
-      setColormap("gray");
+      setColormaps({});
       setOverlays(true);
       setCrosshair(true);
       setPosition(size.map((n) => Math.floor(n / 2)));
@@ -232,7 +235,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
             <WindowControls
               range={windowRange}
               colormap={colormap}
-              onColormap={setColormap}
+              onColormap={(value) => setColormaps({ ...colormaps, [map]: value })}
               onChange={changeWindow}
               stats={windowStats.data}
               invert={invert}
