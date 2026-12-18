@@ -4,11 +4,12 @@ from typing import TYPE_CHECKING, Annotated, Union
 
 from pydantic import Field, TypeAdapter
 
+from mrui.algorithms.cardiac_mrf import CardiacMRFAlgorithm
 from mrui.algorithms.images import IMAGE_ALGORITHMS
 from mrui.algorithms.quantitative import QuantitativeAlgorithm
 from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionAlgorithm
 
-ALGORITHMS = (*IMAGE_ALGORITHMS, QuantitativeAlgorithm())
+ALGORITHMS = (*IMAGE_ALGORITHMS, QuantitativeAlgorithm(), CardiacMRFAlgorithm())
 _BY_ID = {}
 for algorithm in ALGORITHMS:
     if algorithm.id in _BY_ID:

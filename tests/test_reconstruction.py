@@ -660,7 +660,7 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         mcp_server, "list_algorithms", lambda: list_algorithms().model_dump()
     )
 
-    def submit(url, data):
+    def submit(method, url, data):
         params = QuantitativeParams.model_validate_json(data["params"])
         shared = (
             {"dcf": "pipe", "dcf_iterations": 7}
@@ -672,6 +672,5 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         )
         return {"job": {}}
 
-    monkeypatch.setattr(mcp_server.api, "post", submit)
-    monkeypatch.setattr(mcp_server, "_response", lambda response: response)
+    monkeypatch.setattr(mcp_server, "_request", submit)
     mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": target})

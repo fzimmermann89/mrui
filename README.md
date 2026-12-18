@@ -160,6 +160,11 @@ sensitivity maps. The series axis becomes a map axis with one map per fitted
 parameter, followed by amplitude magnitude (arbitrary units) and relative residual
 (error norm divided by signal norm). Zero-signal voxels are zero in every map.
 
+For **Cardiac MRF**, use an original [PTB volunteer scan](https://zenodo.org/records/15831511)
+such as `scanner3_vol1_cmrf.mrd`. The 15-heartbeat protocol uses 47 spirals per
+beat and 30, 50 and 80 ms T2 preparation. MRui reconstructs 45 overlapping
+frames with iterative SENSE and jointly fits T1, T2 and amplitude.
+
 For the [Free.Max knee dataset](https://zenodo.org/records/20516472), extract
 the raw files from `Subject11.zip`. Use the published times in set order, including
 repeated preparation times. The MOLLI header contains only the last inversion delay.

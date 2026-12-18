@@ -12,6 +12,7 @@ from mr2.data import IData
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
+from mrui.algorithms.cardiac_mrf import CardiacMRFParams
 from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.api.common import batch_indices_for, require_job
 from mrui.deps import get_settings
@@ -201,7 +202,7 @@ def get_window_stats(
         labels.append(names[0].capitalize() if len(names) == 1 else f"Dim {axis + 1}")
 
     map_labels = []
-    if isinstance(job.params, QuantitativeParams):
+    if isinstance(job.params, (QuantitativeParams, CardiacMRFParams)):
         labels[job.params.series_dim] = "Map"
         map_labels = job.params.map_labels
 
