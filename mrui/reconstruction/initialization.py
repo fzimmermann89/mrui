@@ -35,6 +35,8 @@ def initial_image(
 ):
     op = encoding(context, kdata, params.csm_algorithm)
     (rhs,) = op.H(kdata.data)
-    (image,) = cg(op.gram, rhs, max_iterations=5, tolerance=0)
+    # MRtwo takes an absolute tolerance. Scale it to the initial residual.
+    tolerance = params.cg_tolerance * float(rhs.norm())
+    (image,) = cg(op.gram, rhs, max_iterations=5, tolerance=tolerance)
     dims = (-2, -1) if image.shape[-3] == 1 else (-3, -2, -1)
     return op, image, params.regularization * image_scale(image), dims

@@ -1132,6 +1132,12 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
+            /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
@@ -1195,6 +1201,12 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
             /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
@@ -1266,6 +1278,12 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
             /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
@@ -1746,7 +1764,7 @@ export interface operations {
         parameters: {
             query?: {
                 coil?: number;
-                partition?: number;
+                partition?: number | null;
                 batch?: string | null;
             };
             header?: never;

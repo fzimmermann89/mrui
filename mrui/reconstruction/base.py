@@ -97,6 +97,13 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
 
 
 class RegularizedParams(AlgorithmParamsBase, frozen=True):
+    cg_tolerance: float = Field(
+        default=1e-6,
+        ge=0,
+        lt=1,
+        title="CG initialization tolerance",
+        description="Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.",
+    )
     regularization: float = Field(
         default=0.005,
         ge=0,

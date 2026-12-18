@@ -102,6 +102,27 @@ def measurement():
     )
 
 
+def test_packed_cartesian_partitions(monkeypatch):
+    # Three lines packed as three k2 entries belong to just two planes.
+    raw = SimpleNamespace(
+        data=torch.ones(1, 1, 3, 1, 4, dtype=torch.complex64),
+        header=SimpleNamespace(encoding_matrix=SpatialDimension(z=2, y=4, x=4)),
+        traj=KTrajectory(
+            kz=torch.tensor([0.0, -1.0, 0.0]).view(1, 1, 3, 1, 1),
+            ky=torch.tensor([1.0, 0.0, -1.0]).view(1, 1, 3, 1, 1),
+            kx=torch.arange(-2.0, 2.0).view(1, 1, 1, 1, 4),
+        ),
+    )
+    monkeypatch.setattr(kspace, "require_job", lambda *_: None)
+    monkeypatch.setattr(kspace, "_load_kdata", lambda *_: raw)
+    response = kspace.get_job_kspace("packed")
+    info = json.loads(response.headers["X-Kspace"])
+    assert info["shape"] == [1, 1, 2, 4, 4]
+    assert info["indices"] == [0, 0, 1]
+    mask = np.frombuffer(response.body, np.uint8).reshape(3, 4, 4)[2]
+    assert mask[:, 0].tolist() == [0, 255, 0, 255]
+
+
 @pytest.mark.parametrize(
     "algorithm, extension, params",
     [
@@ -109,7 +130,7 @@ def measurement():
         ("direct_reconstruction", "h5", '{"csm_algorithm":"none"}'),
         ("sense", "mr2", None),
         ("wavelet", "mr2", None),
-        ("tv", "mr2", None),
+        ("tv", "mr2", '{"cg_tolerance":1e-5}'),
         ("tgv", "mr2", None),
         ("grappa", "mr2", '{"csm_algorithm":"espirit"}'),
     ],
