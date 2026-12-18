@@ -82,7 +82,7 @@ By default, anyone who can reach MRui can access all jobs. Choose one of these
 options to protect the UI and API.
 
 **Single user** keeps the existing workspace. Set `MRUI_PASSWORD` and optionally
-`MRUI_USERNAME` (default `mrui`). Restarting signs everyone out. Replace the example password.
+`MRUI_USERNAME` (default `mrui`). Replace the example password.
 
 ```yaml
 environment:
