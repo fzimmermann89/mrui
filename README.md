@@ -34,20 +34,8 @@ Open [localhost:8000](http://localhost:8000). Add `--gpus all` before the image
 name to use CUDA with the NVIDIA Container Toolkit. The Linux amd64 image
 includes the UI and worker. The volume keeps scans, results, weights and the queue.
 
-By default anyone who can reach MRui can access all jobs. For one password-protected
-workspace, set `MRUI_PASSWORD` and optionally `MRUI_USERNAME` (default `mrui`).
-Replace the example password before deploying.
-
-```yaml
-environment:
-  MRUI_USERNAME: mriu
-  MRUI_PASSWORD: mrui
-```
-
-This keeps existing jobs in place. Restarting signs everyone out. Use these settings
-with the Docker image, `uv run prod` or `uv run dev`. Omit `MRUI_USERS_FILE` in this mode.
-
-For private accounts, use [compose.yaml](compose.yaml) and run
+The command above runs without a login. See [Authentication](#authentication)
+for both login options. For private accounts, use [compose.yaml](compose.yaml) and run
 `docker compose up -d`, then `docker compose exec mrui python -m mrui.users add alice`.
 The initial account file is empty. To supply your own, mount a directory writable
 by UID 1000 at `/data/config` with `users.json` inside.
@@ -88,12 +76,23 @@ The service scales to zero when idle. **Jobs, files and sessions disappear when
 the instance stops.** Use public demo data only. For scans over the 32 MiB
 HTTP/1 request limit, use a Zenodo link.
 
-## Multiple users
+## Authentication
 
-MRui defaults to local use without a login. To enable private accounts, set
-`MRUI_USERS_FILE` for both account management and the server. Keep the file
-in a private, writable directory outside the repository. It stores account IDs,
-salted password hashes and expiring session hashes.
+By default, anyone who can reach MRui can access all jobs. Choose one of these
+options to protect the UI and API.
+
+**Single user** keeps the existing workspace. Set `MRUI_PASSWORD` and optionally
+`MRUI_USERNAME` (default `mrui`). Restarting signs everyone out. Replace the example password.
+
+```yaml
+environment:
+  MRUI_USERNAME: mriu
+  MRUI_PASSWORD: mrui
+```
+
+**User file** gives each account private jobs and files. Leave `MRUI_PASSWORD` and
+`MRUI_USERNAME` unset. Point the server and account commands at the same file
+in a private, writable directory.
 
 ```sh
 export MRUI_USERS_FILE="$HOME/.local/share/mrui/users.json"
@@ -104,7 +103,9 @@ uv run prod
 Use `uv run python -m mrui.users passwd alice` to change a password and sign
 that user out. `uv run python -m mrui.users remove alice` revokes access and
 leaves the files on disk. If the configured account file is missing or invalid,
-access is blocked. Unset `MRUI_USERS_FILE` for the separate single-user workspace.
+access is blocked.
+
+### Shared servers
 
 For a shared server, keep MRui on localhost behind an HTTPS proxy that forwards
 the original `Host`, sets `X-Forwarded-Proto: https` and rate-limits `/api/login`.
