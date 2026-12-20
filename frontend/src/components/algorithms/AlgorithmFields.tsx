@@ -18,6 +18,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
   const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
   const specific = algorithm.fields.filter((field) => !field.shared && !denoiserFields.includes(field.key));
   const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
+  const selector = algorithm.fields.find((field) => field.key === "denoiser");
 
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
     const { key, title, type, enum: choices, minimum, maximum, description } = parameter;
@@ -84,13 +85,16 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
         </div>
       )}
       {dcf === "pipe" && iterations && renderField(iterations)}
-      {algorithm.fields.some(({ key }) => key === "denoiser") && (
-        <div className="col-span-full grid grid-cols-subgrid gap-y-3">
+      {selector && (
+        <fieldset
+          aria-label={selector.title}
+          className="col-span-full grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-[var(--color-sidebar)] p-3 @sm:grid-cols-2"
+        >
           {denoiserFields.map((key) => {
             const field = algorithm.fields.find((item) => item.key === key);
             return field && showDenoiserField(key, denoiser) && renderField(field);
           })}
-        </div>
+        </fieldset>
       )}
     </div>
   );
