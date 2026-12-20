@@ -8,7 +8,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
     MRUI_INPUTS_DIR=/data/inputs \
     MRUI_RESULTS_DIR=/data/results \
     MRUI_QUEUE_DB_PATH=/data/queue/huey.db \
-    MRUI_SNRAWARE_WEIGHTS=/data/weights/snraware_small.pt
+    MRUI_SNRAWARE_WEIGHTS=/data/weights/snraware_small.pt \
+    MRUI_SCORE_QMRI_WEIGHTS=/data/weights/score-qmri.pt
 
 RUN useradd --create-home --uid 1000 mrui \
     && mkdir -p /data/config \

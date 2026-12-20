@@ -6,8 +6,8 @@ from importlib.util import module_from_spec, spec_from_file_location
 from mrui.algorithms.direct_reconstruction import DirectReconstructionAlgorithm
 from mrui.algorithms.grappa import GrappaAlgorithm
 from mrui.algorithms.low_rank import LowRankAlgorithm
+from mrui.algorithms.pnp_admm import PnPAlgorithm
 from mrui.algorithms.sense import SenseAlgorithm
-from mrui.algorithms.snraware import SnrAwareAlgorithm
 from mrui.algorithms.tgv import TgvAlgorithm
 from mrui.algorithms.tv import TvAlgorithm
 from mrui.algorithms.wavelet import WaveletAlgorithm
@@ -42,7 +42,7 @@ IMAGE_ALGORITHMS: list[ReconstructionAlgorithm] = [
     TvAlgorithm(),
     TgvAlgorithm(),
     LowRankAlgorithm(),
-    SnrAwareAlgorithm(),
+    PnPAlgorithm(),
     *_extra_algorithms(),
 ]
 IMAGES_BY_ID: dict[str, ReconstructionAlgorithm] = {

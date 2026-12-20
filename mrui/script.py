@@ -10,13 +10,16 @@ from io import StringIO
 from mrui.algorithms import get_algorithm, signals
 from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
-from mrui.reconstruction import base, preprocessing
+from mrui.reconstruction import base, denoising, preprocessing
 
 
 def _settings(job: Job) -> str:
     # Keep nested signal settings as constructors in the generated Python.
     values = dict(job.params)
     del values["algorithm"]
+    if job.params.denoiser == "none":
+        for key in denoising.DenoiserParams.model_fields:
+            del values[key]
     if isinstance(job.params, QuantitativeParams):
         del values["reconstruction"]
     values["trajectory_calculator"] = job.encoding.trajectory
@@ -58,6 +61,10 @@ def reconstruction_script(job: Job) -> str:
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
+    postprocess = image_algorithm.postprocessing and job.params.denoiser != "none"
+    if postprocess:
+        modules.add(denoising)
+        helpers.extend([getsource(base.image_scale), getsource(base.with_denoising)])
     if mapping:
         modules.add(signals)
         sections.extend(
@@ -99,6 +106,8 @@ def reconstruction_script(job: Job) -> str:
         ]
     )
     runner = f"{cls.__name__}().run"
+    if postprocess:
+        runner = f"with_denoising({runner})"
     if mapping:
         sections.append(f"""def run_mapping(kdata: KData, settings: Settings, context: ReconstructionContext) -> IData:
     def reconstruct_images(data: KData, ctx: ReconstructionContext) -> IData:
@@ -125,7 +134,7 @@ def reconstruction_script(job: Job) -> str:
     body = "\n\n\n".join(section.rstrip() for section in sections)
     models = (*type(job.params).__mro__, *image_algorithm.params_model.__mro__)
     types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
-    types.add("ParamsT")
+    types.update(("ParamsT", "DenoiserParams"))
     body = tokenize.untokenize(
         token._replace(string="Settings")
         if token.type == tokenize.NAME and token.string in types

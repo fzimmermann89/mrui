@@ -12,6 +12,7 @@ from mrui.models import (
     SignalParameter,
 )
 from mrui.reconstruction.base import DensityCompensationParams
+from mrui.reconstruction.denoising import DenoiserParams, score_weights
 
 router = APIRouter()
 
@@ -29,11 +30,18 @@ def _fields(model: type[BaseModel]) -> list[ParameterField]:
             continue
         if "enum" in prop and prop["type"] != "string":
             continue
+        denoising = key in DenoiserParams.model_fields
+        if denoising and (model is QuantitativeParams or "const" in prop):
+            # Mapping shows these fields through the selected image solver.
+            continue
+        if key == "denoiser" and not score_weights().is_file():
+            prop["enum"].remove("score-qmri")
         fields.append(
             ParameterField.model_validate(
                 {
                     "key": key,
-                    "shared": key in DensityCompensationParams.model_fields,
+                    "shared": not denoising
+                    and key in DensityCompensationParams.model_fields,
                     **prop,
                 }
             )

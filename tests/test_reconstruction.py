@@ -42,8 +42,15 @@ from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
 
 
-def test_algorithm_fields():
+def test_algorithm_fields(tmp_path, monkeypatch):
+    monkeypatch.setenv("MRUI_SCORE_QMRI_WEIGHTS", str(tmp_path / "missing.pt"))
     algorithms = {info.id: info for info in list_algorithms().algorithms}
+    for key in ("pnp_admm", "direct_reconstruction"):
+        fields = {field.key: field for field in algorithms[key].fields}
+        assert fields["denoiser"].enum == (
+            ["snraware"] if key == "pnp_admm" else ["none", "snraware"]
+        )
+        assert ("input_mode" in fields) == (key == "direct_reconstruction")
     fields = {field.key: field for field in algorithms["sense"].fields}
     assert fields["iterations"].minimum == 1
     assert fields["regularization"].type == "number"
@@ -129,6 +136,12 @@ def test_packed_cartesian_partitions(monkeypatch):
         ("direct_reconstruction", "mr2", '{"csm_algorithm":"none"}'),
         ("direct_reconstruction", "h5", '{"csm_algorithm":"none"}'),
         ("sense", "mr2", None),
+        (
+            "sense",
+            "mr2",
+            '{"denoiser":"score-qmri","input_mode":"magnitude"}',
+        ),
+        ("pnp_admm", "mr2", '{"denoiser":"score-qmri","iterations":1}'),
         ("wavelet", "mr2", None),
         ("tv", "mr2", '{"cg_tolerance":1e-5}'),
         ("tgv", "mr2", None),
@@ -138,6 +151,8 @@ def test_packed_cartesian_partitions(monkeypatch):
 def test_job_roundtrip(
     tmp_path, settings, monkeypatch, measurement, algorithm, extension, params
 ):
+    if params and "score-qmri" in params and not os.getenv("MRUI_SCORE_QMRI_WEIGHTS"):
+        pytest.skip("Set MRUI_SCORE_QMRI_WEIGHTS to test with a local checkpoint")
     source = tmp_path / f"input.{extension}"
     if extension == "h5":
         measurement.to_file(source)
@@ -353,7 +368,7 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
 def test_mapping_job(
     tmp_path, settings, monkeypatch, measurement, reconstruction, joint
 ):
-    if reconstruction == "snraware" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
+    if reconstruction == "pnp_admm" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
         pytest.skip("Set MRUI_SNRAWARE_WEIGHTS to test with a local checkpoint")
     solver = IMAGES_BY_ID[reconstruction]
     options = (
@@ -634,7 +649,7 @@ def test_molli_parameters(matching):
         assert maps[-1].max() < 1e-5
 
 
-@pytest.mark.parametrize("target", ["tv", "direct_reconstruction"])
+@pytest.mark.parametrize("target", ["tv", "direct_reconstruction", "pnp_admm"])
 def test_mapping_mcp_change_solver(monkeypatch, target):
     pytest.importorskip("mcp")
     from mrui import mcp_server
@@ -660,7 +675,7 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         mcp_server, "list_algorithms", lambda: list_algorithms().model_dump()
     )
 
-    def submit(url, data):
+    def submit(method, url, data):
         params = QuantitativeParams.model_validate_json(data["params"])
         shared = (
             {"dcf": "pipe", "dcf_iterations": 7}
@@ -672,6 +687,5 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         )
         return {"job": {}}
 
-    monkeypatch.setattr(mcp_server.api, "post", submit)
-    monkeypatch.setattr(mcp_server, "_response", lambda response: response)
+    monkeypatch.setattr(mcp_server, "_request", submit)
     mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": target})

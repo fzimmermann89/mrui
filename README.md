@@ -131,10 +131,16 @@ the defaults (regularization `0.005`, `60` iterations). The original result stay
 
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
-You can also try iterative SENSE, GRAPPA, TV, TGV or plug-and-play with SNRAware-small.
+You can also try iterative SENSE, GRAPPA, TV or TGV.
 **Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
-GRAPPA needs Cartesian data with enough calibration samples. SNRAware downloads and
-caches its weights on first use.
+GRAPPA needs Cartesian data with enough calibration samples.
+
+**Postprocessing** optionally denoises reconstructed images once, before any quantitative fit.
+**PnP-ADMM** alternates complex denoising with fits to the measured k-space.
+Both download and cache SNRAware-small on first use. To enable **score-qmri**,
+place the MR2 EMA checkpoint (run 829982) at `.weights/score-qmri.pt`
+(`/data/weights/score-qmri.pt` in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`.
+Exported scripts need the same weights.
 
 Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan

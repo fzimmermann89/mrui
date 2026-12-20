@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { optionLabel } from "@/components/algorithms/registry";
+import { denoiserFields, optionLabel, showDenoiserField } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams, Job, SignalModel } from "@/types";
@@ -47,6 +47,10 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
     : undefined;
   const rows = Object.entries(params)
     .filter(([key, value]) => key !== "algorithm" && value != null && key !== "signal_model")
+    .filter(([key]) => !denoiserFields.includes(key) || (
+      params.denoiser !== "none" && showDenoiserField(key, params.denoiser)
+      && (key !== "input_mode" || (solver ?? algorithm)?.id !== "pnp_admm")
+    ))
     .map(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
         ?? solver?.fields.find((field) => field.key === key);

@@ -14,8 +14,9 @@ from mr2.data.traj_calculators import (
     KTrajectoryIsmrmrd,
     KTrajectoryPulseq,
 )
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
+from mrui.reconstruction.denoising import DenoiserParams, make_denoiser
 from mrui.reconstruction.preprocessing import (
     load_noise,
     preprocess,
@@ -54,7 +55,7 @@ def read_encoding(path: Path, trajectory: str) -> Encoding:
     return Encoding(trajectory, embedded)
 
 
-class AlgorithmParamsBase(BaseModel, frozen=True):
+class AlgorithmParamsBase(DenoiserParams, frozen=True):
     """Base class for algorithm parameter models."""
 
     algorithm: str
@@ -193,6 +194,35 @@ def trajectory(
 ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
 
 
+def image_scale(image: torch.Tensor) -> torch.Tensor:
+    """Reference intensity in scanner units, shared across slices and contrasts."""
+    values = image.abs().flatten()
+    return (
+        values[:: 1 + values.numel() // 1_000_000]
+        .quantile(0.99)
+        .clamp_min(torch.finfo(values.dtype).eps)
+    )
+
+
+def with_denoising(run: Callable[[KData, ParamsT, ReconstructionContext], IData]):
+    """Apply the selected denoiser once, before any quantitative fit."""
+
+    def denoised(
+        kdata: KData, params: ParamsT, context: ReconstructionContext
+    ) -> IData:
+        image = run(kdata, params, context)
+        context.progress("Denoising", None)
+        with torch.no_grad():
+            denoise = make_denoiser(
+                params,
+                image_scale(image.data),
+                kdata.shape[-4] == 1 or image.data.shape[-4] > 1,
+            )
+            return IData(data=denoise(image.data), header=image.header)
+
+    return denoised
+
+
 def reconstruct(
     input_path: Path,
     params: ParamsT,
@@ -242,6 +272,7 @@ def reconstruct(
 
 
 class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
+    postprocessing = True
     needs_calibration = False
     name: str
     description: str
@@ -253,6 +284,11 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
 
     def requires_calibration(self, params: ParamsT) -> bool:
         return self.needs_calibration
+
+    def runner(self, params: ParamsT):
+        if self.postprocessing and params.denoiser != "none":
+            return with_denoising(self.run)
+        return self.run
 
     def __call__(
         self,
@@ -267,7 +303,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
         return reconstruct(
             input_path,
             params,
-            self.run,
+            self.runner(params),
             encoding=encoding
             or read_encoding(input_path, params.trajectory_calculator),
             needs_calibration=self.requires_calibration(params),

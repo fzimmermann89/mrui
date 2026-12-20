@@ -12,8 +12,8 @@ from mrui.reconstruction.base import (
     ReconstructionContext,
     coil_sensitivities,
     density_weights,
+    image_scale,
 )
-from mrui.reconstruction.initialization import image_scale
 from mrui.reconstruction.preprocessing import separate_slice_stacks
 
 

@@ -93,6 +93,12 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
 
     @model_validator(mode="after")
     def validate_mapping(self) -> Self:
+        if (
+            self.matching == "complex"
+            and self.denoiser == "score-qmri"
+            and self.input_mode == "magnitude"
+        ):
+            raise ValueError("Complex matching requires complex denoiser input")
         if self.times_ms.strip():
             parse_times_ms(self.times_ms, len(self.signal_model.grids))
         elif self.signal_model.timing is None:
@@ -245,6 +251,7 @@ def map_series(
 
 
 class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
+    postprocessing = False
     name = "Quantitative mapping"
     description = "Reconstruct a series and fit T1, T2 or T2* by dictionary matching."
     params_model = QuantitativeParams
@@ -262,6 +269,7 @@ class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
     ) -> IData:
         solver = IMAGES_BY_ID[params.reconstruction]
         settings = params.image_settings()
+        run = solver.runner(settings)
         return map_series(
-            kdata, params, context, lambda data, ctx: solver.run(data, settings, ctx)
+            kdata, params, context, lambda data, ctx: run(data, settings, ctx)
         )

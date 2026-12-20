@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AlgorithmInfo } from "@/types";
-import { customForms, optionLabel } from "./registry";
+import { customForms, denoiserFields, optionLabel, showDenoiserField } from "./registry";
 
 interface Props {
   algorithm: AlgorithmInfo;
@@ -14,9 +14,9 @@ interface Props {
 export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
-  const dcf = useWatch({ control, name: "params.dcf" });
+  const [dcf, denoiser] = useWatch({ control, name: ["params.dcf", "params.denoiser"] });
   const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
-  const specific = algorithm.fields.filter((field) => !field.shared);
+  const specific = algorithm.fields.filter((field) => !field.shared && !denoiserFields.includes(field.key));
   const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
 
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
@@ -84,6 +84,14 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
         </div>
       )}
       {dcf === "pipe" && iterations && renderField(iterations)}
+      {algorithm.fields.some(({ key }) => key === "denoiser") && (
+        <div className="col-span-full grid grid-cols-subgrid gap-y-3">
+          {denoiserFields.map((key) => {
+            const field = algorithm.fields.find((item) => item.key === key);
+            return field && showDenoiserField(key, denoiser) && renderField(field);
+          })}
+        </div>
+      )}
     </div>
   );
 }
