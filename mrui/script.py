@@ -10,16 +10,19 @@ from io import StringIO
 from mrui.algorithms import get_algorithm, signals
 from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
-from mrui.reconstruction import base, denoising, postprocessing, preprocessing
+from mrui.reconstruction import base, clahe, denoising, postprocessing, preprocessing
 
 
-def _settings(job: Job) -> str:
+def _settings(job: Job, steps: tuple) -> str:
     # Keep nested signal settings as constructors in the generated Python.
     values = dict(job.params)
     del values["algorithm"]
-    if job.params.post_denoiser == "none" and job.params.post_equalization == "none":
-        for key in postprocessing.PostprocessingParams.model_fields:
+    if postprocessing.denoise_image not in steps:
+        for key in postprocessing.DenoisingParams.model_fields:
             del values[key]
+    if clahe.enhance_contrast not in steps:
+        for key in postprocessing.ClaheParams.model_fields:
+            values.pop(key, None)
     if isinstance(job.params, QuantitativeParams):
         del values["reconstruction"]
     values["trajectory_calculator"] = job.encoding.trajectory
@@ -61,10 +64,13 @@ def reconstruction_script(job: Job) -> str:
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
+    steps = job.params.postprocessing_steps()
+    modules.update(sys.modules[step.__module__] for step in steps)
+    if postprocessing.denoise_image in steps:
+        modules.add(denoising)
     post = ""
-    if job.params.post_denoiser != "none" or job.params.post_equalization != "none":
-        modules.update((denoising, postprocessing))
-        post = ", postprocess=postprocess"
+    if steps:
+        post = ", postprocess=(" + ", ".join(step.__name__ for step in steps) + ",)"
     if mapping:
         modules.add(signals)
         sections.extend(
@@ -72,7 +78,7 @@ def reconstruction_script(job: Job) -> str:
             for cls in (signals.Grid, signals.SignalParams, type(mapping.signal_model))
         )
         modules.add(sys.modules[QuantitativeParams.__module__])
-    sections.append(_settings(job))
+    sections.append(_settings(job, steps))
     for obj in vars(solver).values():
         if isfunction(obj) and obj.__module__.startswith("mrui.reconstruction."):
             modules.add(sys.modules[obj.__module__])
@@ -132,8 +138,8 @@ def reconstruction_script(job: Job) -> str:
     # Rename parameter types without changing comments, literals or uploaded names.
     body = "\n\n\n".join(section.rstrip() for section in sections)
     models = (*type(job.params).__mro__, *image_algorithm.params_model.__mro__)
-    types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
-    types.update(("ParamsT", "PostprocessingParams"))
+    types = {c.__name__ for c in models if issubclass(c, base.CommonParams)}
+    types.update(("ParamsT", "DenoisingParams", "ClaheParams"))
     body = tokenize.untokenize(
         token._replace(string="Settings")
         if token.type == tokenize.NAME and token.string in types

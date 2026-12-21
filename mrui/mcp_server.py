@@ -81,7 +81,7 @@ def reconstruct_again(
                 keep.update(
                     field["key"]
                     for field in item["fields"]
-                    if field["group"] != "solver"
+                    if field["group"] == "preprocessing"
                 )
         settings = {key: value for key, value in settings.items() if key in keep}
     settings.update(params or {})

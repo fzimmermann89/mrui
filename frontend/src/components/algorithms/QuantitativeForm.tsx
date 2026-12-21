@@ -3,7 +3,7 @@ import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlgorithmFields } from "./AlgorithmFields";
 import { SignalFields } from "./SignalFields";
-import type { CustomFormProps } from "./registry";
+import { mappingSolverFields, type CustomFormProps } from "./registry";
 
 export function QuantitativeForm({ algorithm: mapping, algorithms, fields, renderField }: CustomFormProps) {
   const { getValues, setValue } = useFormContext();
@@ -11,8 +11,7 @@ export function QuantitativeForm({ algorithm: mapping, algorithms, fields, rende
   const selector = fields.find(({ key }) => key === "reconstruction");
   const solvers = algorithms.filter(({ id }) => selector?.enum?.includes(id));
   const solver = solvers.find(({ id }) => id === reconstruction);
-  const mappingKeys = new Set(mapping.fields.map(({ key }) => key));
-  const solverFields = solver?.fields.filter(({ key, group }) => group !== "postprocessing" && !mappingKeys.has(key)) ?? [];
+  const solverFields = solver ? mappingSolverFields(mapping, solver) : [];
 
   function changeSolver(id: string) {
     const next = solvers.find((item) => item.id === id);
@@ -22,7 +21,9 @@ export function QuantitativeForm({ algorithm: mapping, algorithms, fields, rende
     for (const { key, group } of solverFields) {
       if (group === "solver" || !(key in next.default_params)) delete params[key];
     }
-    setValue("params", { ...next.default_params, ...params, reconstruction: id }, { shouldDirty: true });
+    const keys = new Set(mappingSolverFields(mapping, next).map(({ key }) => key));
+    const defaults = Object.fromEntries(Object.entries(next.default_params).filter(([key]) => keys.has(key)));
+    setValue("params", { ...defaults, ...params, reconstruction: id }, { shouldDirty: true });
   }
 
   return (

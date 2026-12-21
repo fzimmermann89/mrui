@@ -445,25 +445,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -506,6 +487,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
@@ -573,25 +573,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -634,6 +615,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Kernel radius
              * @description A radius of 2 uses 5 samples per axis.
@@ -795,25 +795,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -856,6 +837,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
@@ -1001,25 +1001,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1062,6 +1043,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Denoiser
              * @description Apply this denoiser to the complex image at every ADMM step.
@@ -1150,24 +1150,6 @@ export interface components {
              * @enum {string}
              */
             post_output_head: "standard" | "sharp";
-            /**
-             * Post Equalization
-             * @default none
-             * @constant
-             */
-            post_equalization: "none";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1307,25 +1289,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1368,6 +1331,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
@@ -1490,25 +1472,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1551,6 +1514,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * CG initialization tolerance
              * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
@@ -1613,25 +1595,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1674,6 +1637,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * CG initialization tolerance
              * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
@@ -1743,25 +1725,6 @@ export interface components {
              */
             post_output_head: "standard" | "sharp";
             /**
-             * Contrast enhancement
-             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
-             * @default none
-             * @enum {string}
-             */
-            post_equalization: "none" | "clahe";
-            /**
-             * Clip limit
-             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
-             * @default 2
-             */
-            post_clahe_clip_limit: number;
-            /**
-             * Tile size (pixels)
-             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
-             * @default 32
-             */
-            post_clahe_tile_size: number;
-            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -1804,6 +1767,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * CG initialization tolerance
              * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.

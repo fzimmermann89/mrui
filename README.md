@@ -135,14 +135,13 @@ You can also try iterative SENSE, GRAPPA, TV or TGV.
 **Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
 GRAPPA needs Cartesian data with enough calibration samples.
 
-**Postprocessing** can denoise images once, before any quantitative fit.
-For image reconstructions, **Contrast enhancement** applies CLAHE to each magnitude
-slice after optional denoising. It changes saved intensities and can amplify noise.
-**PnP-ADMM** alternates complex denoising with fits to the measured k-space.
-The two stages have independent denoiser and noise settings. SNRAware-small downloads and caches its weights on first use. To enable **score-qmri**,
-place the MR2 EMA checkpoint (run 829982) at `.weights/score-qmri.pt`
-(`/data/weights/score-qmri.pt` in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`.
-Exported scripts need the same weights.
+**PnP-ADMM** denoises at each iteration. **Postprocessing** can denoise once
+after reconstruction, before any quantitative fit. Optional CLAHE changes saved
+image intensities and is unavailable for quantitative mapping.
+
+SNRAware-small downloads its weights on first use. For score-qmri, put the MR2 EMA
+checkpoint (run 829982) at `.weights/score-qmri.pt` (`/data/weights/score-qmri.pt`
+in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`. Exported scripts need the same weights.
 
 Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan

@@ -192,7 +192,8 @@ def create_job(
         raise HTTPException(status_code=422, detail=exc.errors()[0]["msg"]) from exc
 
     if (
-        "score-qmri" in (params_model.post_denoiser, parsed_params.get("denoiser"))
+        "score-qmri"
+        in (params_model.post_denoiser, getattr(params_model, "denoiser", None))
         and not score_weights().is_file()
     ):
         raise HTTPException(

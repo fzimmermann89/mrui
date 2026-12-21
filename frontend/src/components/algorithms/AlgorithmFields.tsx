@@ -19,6 +19,8 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
   const specific = algorithm.fields.filter((field) => field.group === "solver");
   const postprocessing = algorithm.fields.filter((field) => field.group === "postprocessing");
 
+  const steps = postprocessing.filter((field) => !field.visible_when);
+
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
     if (!isVisible(parameter, params)) return null;
     const { key, title, type, enum: choices, minimum, maximum, description } = parameter;
@@ -87,7 +89,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
       {postprocessing.length > 0 && (
         <fieldset className="col-span-full grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-[var(--color-sidebar)] p-3 @sm:grid-cols-2">
           <legend className="px-1 text-sm font-medium">Postprocessing</legend>
-          {postprocessing.filter((field) => !field.visible_when).map((step) => (
+          {steps.length === 1 ? postprocessing.map(renderField) : steps.map((step) => (
             <div key={step.key} className="grid min-w-0 content-start gap-y-3">
               {renderField(step)}
               {postprocessing.filter((field) => field.visible_when?.[step.key]).map(renderField)}

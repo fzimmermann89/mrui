@@ -16,7 +16,12 @@ from mr2.data.traj_calculators import (
 )
 from pydantic import ConfigDict, Field, model_validator
 
-from mrui.reconstruction.postprocessing import PostprocessingParams, postprocess
+from mrui.reconstruction.clahe import enhance_contrast
+from mrui.reconstruction.postprocessing import (
+    ClaheParams,
+    DenoisingParams,
+    denoise_image,
+)
 from mrui.reconstruction.preprocessing import (
     load_noise,
     preprocess,
@@ -55,7 +60,7 @@ def read_encoding(path: Path, trajectory: str) -> Encoding:
     return Encoding(trajectory, embedded)
 
 
-class AlgorithmParamsBase(PostprocessingParams, frozen=True):
+class CommonParams(DenoisingParams, frozen=True):
     """Base class for algorithm parameter models."""
 
     algorithm: str
@@ -103,6 +108,14 @@ class AlgorithmParamsBase(PostprocessingParams, frozen=True):
         description="Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.",
     )
 
+    def postprocessing_steps(self) -> tuple[Callable, ...]:
+        steps: list[Callable] = []
+        if self.post_denoiser != "none":
+            steps.append(denoise_image)
+        if isinstance(self, ClaheParams) and self.post_equalization == "clahe":
+            steps.append(enhance_contrast)
+        return tuple(steps)
+
     @model_validator(mode="after")
     def validate_uploads(self) -> Self:
         if (self.trajectory_calculator == "pypulseq") != bool(self.pulseq_filename):
@@ -110,6 +123,10 @@ class AlgorithmParamsBase(PostprocessingParams, frozen=True):
         if (self.prewhitening == "upload") != bool(self.noise_filename):
             raise ValueError("Select uploaded noise and provide a noise file together")
         return self
+
+
+class AlgorithmParamsBase(ClaheParams, CommonParams, frozen=True):
+    """Image reconstructions also support contrast enhancement."""
 
 
 class RegularizedParams(AlgorithmParamsBase, frozen=True):
@@ -208,7 +225,7 @@ def trajectory(
     raise ValueError(f"Invalid trajectory or missing sequence: {name}")
 
 
-ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
+ParamsT = TypeVar("ParamsT", bound=CommonParams)
 
 
 def reconstruct(
@@ -218,7 +235,7 @@ def reconstruct(
     *,
     encoding: Encoding,
     needs_calibration: bool = False,
-    postprocess: Callable[[IData, ParamsT, int, Callable], IData] | None = None,
+    postprocess: tuple[Callable, ...] = (),
     progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
 ) -> IData:
     """Load and prepare one measurement, then run the selected solver."""
@@ -257,13 +274,12 @@ def reconstruct(
         if kdata.data.is_cuda:
             torch.cuda.manual_seed(0)
         image = run(kdata, params, context)
-        if postprocess is not None:
-            image = postprocess(image, params, kdata.shape[-4], progress)
+        for step in postprocess:
+            image = step(image, params, kdata.shape[-4], progress)
     return separate_slice_stacks(image.cpu())
 
 
 class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
-    postprocess: Callable | None = staticmethod(postprocess)
     needs_calibration = False
     name: str
     description: str
@@ -279,7 +295,7 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     def __call__(
         self,
         input_path: Path,
-        params: AlgorithmParamsBase,
+        params: CommonParams,
         *,
         encoding: Encoding | None = None,
         progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
@@ -290,7 +306,9 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             input_path,
             params,
             self.run,
-            postprocess=self.postprocess,
+            postprocess=params.postprocessing_steps()
+            if isinstance(params, AlgorithmParamsBase)
+            else (),
             encoding=encoding
             or read_encoding(input_path, params.trajectory_calculator),
             needs_calibration=self.requires_calibration(params),

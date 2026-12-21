@@ -13,7 +13,7 @@ from mrui.models import (
 )
 from mrui.reconstruction.base import DensityCompensationParams
 from mrui.reconstruction.denoising import score_weights
-from mrui.reconstruction.postprocessing import PostprocessingParams
+from mrui.reconstruction.postprocessing import ClaheParams, DenoisingParams
 
 router = APIRouter()
 
@@ -31,13 +31,7 @@ def _fields(model: type[BaseModel]) -> list[ParameterField]:
             continue
         if "enum" in prop and prop["type"] != "string":
             continue
-        if "const" in prop or any(
-            "const" in schema["properties"][parent]
-            and schema["properties"][parent]["const"] not in choices
-            for parent, choices in prop.get("visible_when", {}).items()
-        ):
-            continue
-        if key in PostprocessingParams.model_fields:
+        if key in DenoisingParams.model_fields or key in ClaheParams.model_fields:
             group = "postprocessing"
         elif key in DensityCompensationParams.model_fields:
             group = "preprocessing"

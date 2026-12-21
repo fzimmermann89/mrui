@@ -6,7 +6,7 @@ from pydantic import Field, TypeAdapter
 
 from mrui.algorithms.images import IMAGE_ALGORITHMS
 from mrui.algorithms.quantitative import QuantitativeAlgorithm
-from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionAlgorithm
+from mrui.reconstruction.base import CommonParams, ReconstructionAlgorithm
 
 ALGORITHMS = (*IMAGE_ALGORITHMS, QuantitativeAlgorithm())
 _BY_ID = {}
@@ -21,7 +21,7 @@ def get_algorithm(algorithm_id: str) -> ReconstructionAlgorithm:
 
 
 if TYPE_CHECKING:
-    AlgorithmParams = AlgorithmParamsBase
+    AlgorithmParams = CommonParams
 else:
     _models = tuple(algorithm.params_model for algorithm in ALGORITHMS)
     AlgorithmParams = Annotated[Union[_models], Field(discriminator="algorithm")]

@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { isVisible, optionLabel } from "@/components/algorithms/registry";
+import { optionLabel, visibleParams } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams, Job, SignalModel } from "@/types";
@@ -45,13 +45,11 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
   const solver = params.algorithm === "quantitative"
     ? algorithms.find((item) => item.id === params.reconstruction)
     : undefined;
-  const rows = Object.entries(params)
-    .filter(([key, value]) => key !== "algorithm" && value != null && key !== "signal_model")
+  const rows = visibleParams(params, algorithms)
+    .filter(([key, value]) => value != null && key !== "signal_model")
     .flatMap(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
-        ?? solver?.fields.find((field) => field.group !== "postprocessing" && field.key === key);
-      if (!field && solver?.fields.some((item) => item.key === key)) return [];
-      if (field && !isVisible(field, params)) return [];
+        ?? solver?.fields.find((field) => field.key === key);
       const post = field?.group === "postprocessing";
       if (post && value === "none") return [];
       if (key === "times_ms" && !String(value).trim()) return { label: "Acquisition times", value: "From header" };

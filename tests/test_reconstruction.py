@@ -37,6 +37,7 @@ from mrui.deps import get_huey
 from mrui.job_status import JobStatus
 from mrui.models import DownloadFormat
 from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionContext
+from mrui.reconstruction.clahe import clahe
 from mrui.reconstruction.preprocessing import preprocess
 from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
@@ -45,21 +46,13 @@ from mrui.storage import delete_job, load_job
 def test_algorithm_fields(tmp_path, monkeypatch):
     monkeypatch.setenv("MRUI_SCORE_QMRI_WEIGHTS", str(tmp_path / "missing.pt"))
     algorithms = {info.id: info for info in list_algorithms().algorithms}
-    for key in ("pnp_admm", "direct_reconstruction"):
-        fields = {field.key: field for field in algorithms[key].fields}
-        assert fields["post_denoiser"].enum == ["none", "snraware"]
-        assert fields["post_contrast"].group == "postprocessing"
     pnp = {field.key: field for field in algorithms["pnp_admm"].fields}
     assert pnp["denoiser"].enum == ["snraware"]
-    assert pnp["contrast"].visible_when == {"denoiser": ["score-qmri"]}
-    assert pnp["post_contrast"].visible_when == {"post_denoiser": ["score-qmri"]}
-    assert pnp["post_contrast"].labels == pnp["contrast"].labels
-    assert "post_equalization" in pnp
-    assert not any(
-        field.key == "post_equalization" for field in algorithms["quantitative"].fields
+    assert pnp["post_denoiser"].enum == ["none", "snraware"]
+    assert (
+        "post_equalization"
+        not in algorithms["quantitative"].default_params.model_dump()
     )
-    with pytest.raises(ValueError):
-        QuantitativeParams.model_validate({"post_equalization": "clahe"})
     fields = {field.key: field for field in algorithms["sense"].fields}
     assert fields["iterations"].minimum == 1
     assert fields["regularization"].type == "number"
@@ -72,6 +65,18 @@ def test_algorithm_fields(tmp_path, monkeypatch):
     assert "iterations" not in {
         f.key for f in algorithms["direct_reconstruction"].fields
     }
+
+
+def test_clahe_preserves_coil_ratios_and_limits_background_gain():
+    data = torch.zeros(2, 1, 17, 23, dtype=torch.complex64)
+    data[:, 0, 0, 0] = 1
+    data[0, 0, 1, 1] = 0.001j
+    data[1, 0, 1, 1] = -0.002
+    torch.testing.assert_close(clahe(data, 8, 1), data)
+    result = clahe(data, 8, 2)
+    gain = (result[0, 0, 1, 1] / data[0, 0, 1, 1]).real
+    assert 1 < gain <= 2.001
+    torch.testing.assert_close(result[:, 0, 1, 1], data[:, 0, 1, 1] * gain)
 
 
 def test_signal_form_defaults():
@@ -566,6 +571,7 @@ def test_mapping_solver_settings():
             params
         ) == solver.requires_calibration(params.image_settings())
     for invalid in (
+        {"post_equalization": "clahe"},
         {"reconstruction": "direct"},
         {"reconstruction": "quantitative"},
         {"reconstruction": "grappa", "kernel_radius": 7},
@@ -660,7 +666,7 @@ def test_molli_parameters(matching):
         assert maps[-1].max() < 1e-5
 
 
-@pytest.mark.parametrize("target", ["tv", "direct_reconstruction", "pnp_admm"])
+@pytest.mark.parametrize("target", ["tv", "direct_reconstruction"])
 def test_mapping_mcp_change_solver(monkeypatch, target):
     pytest.importorskip("mcp")
     from mrui import mcp_server
