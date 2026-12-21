@@ -3,7 +3,7 @@ import { Input } from "@/components/ui/input";
 import { SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { AlgorithmInfo } from "@/types";
-import { customForms, optionLabel } from "./registry";
+import { customForms, isVisible, optionLabel } from "./registry";
 
 interface Props {
   algorithm: AlgorithmInfo;
@@ -14,12 +14,15 @@ interface Props {
 export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: Props) {
   const CustomForm = customForms[algorithm.default_params.algorithm];
   const { control, register } = useFormContext();
-  const dcf = useWatch({ control, name: "params.dcf" });
-  const shared = algorithm.fields.filter((field) => field.shared && field.key !== "dcf_iterations");
-  const specific = algorithm.fields.filter((field) => !field.shared);
-  const iterations = algorithm.fields.find((field) => field.key === "dcf_iterations");
+  const params = useWatch({ control, name: "params" });
+  const preprocessing = algorithm.fields.filter((field) => field.group === "preprocessing");
+  const specific = algorithm.fields.filter((field) => field.group === "solver");
+  const postprocessing = algorithm.fields.filter((field) => field.group === "postprocessing");
+
+  const steps = postprocessing.filter((field) => !field.visible_when);
 
   function renderField(parameter: AlgorithmInfo["fields"][number]) {
+    if (!isVisible(parameter, params)) return null;
     const { key, title, type, enum: choices, minimum, maximum, description } = parameter;
     const name = `params.${key}`;
     const numeric = type === "integer" || type === "number";
@@ -49,7 +52,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
                 <SelectContent>
                   {choices.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {optionLabel(choice)}
+                      {optionLabel(parameter, choice)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -75,7 +78,7 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
 
   return (
     <div className="grid grid-cols-1 gap-x-4 gap-y-3 @sm:grid-cols-2">
-      {shared.map(renderField)}
+      {preprocessing.map(renderField)}
       {(CustomForm || specific.length > 0) && (
         <div className="col-span-full grid grid-cols-subgrid gap-y-3">
           {CustomForm ? (
@@ -83,7 +86,17 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
           ) : specific.map(renderField)}
         </div>
       )}
-      {dcf === "pipe" && iterations && renderField(iterations)}
+      {postprocessing.length > 0 && (
+        <fieldset className="col-span-full grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-[var(--color-sidebar)] p-3 @sm:grid-cols-2">
+          <legend className="px-1 text-sm font-medium">Postprocessing</legend>
+          {steps.length === 1 ? postprocessing.map(renderField) : steps.map((step) => (
+            <div key={step.key} className="grid min-w-0 content-start gap-y-3">
+              {renderField(step)}
+              {postprocessing.filter((field) => field.visible_when?.[step.key]).map(renderField)}
+            </div>
+          ))}
+        </fieldset>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { Label, SettingLabel } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlgorithms, useCreateJob } from "@/api/client";
 import { cn } from "@/lib/utils";
+import { visibleParams } from "@/components/algorithms/registry";
 import { AlgorithmFields } from "@/components/algorithms/AlgorithmFields";
 import { downloadZenodoFile } from "./zenodo";
 import type { AlgorithmParams, Job } from "@/types";
@@ -99,7 +100,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
     if (!algorithm) return;
-    const shared = algorithm.fields.filter(({ shared }) => shared).map(({ key }) => key);
+    const shared = algorithm.fields.filter(({ group }) => group !== "solver").map(({ key }) => key);
     const retained = Object.entries(getValues("params") ?? {}).filter(([key]) => shared.includes(key));
     setValue("params", { ...algorithm.default_params, ...Object.fromEntries(retained) }, { shouldDirty: true });
   }
@@ -133,8 +134,8 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     if (source) formData.append("source_job_id", source.id);
     else if (file) formData.append("file", file);
     else return;
-    const { algorithm, ...params } = data.params;
-    formData.append("algorithm", algorithm);
+    const params = Object.fromEntries(visibleParams(data.params, algorithms));
+    formData.append("algorithm", data.params.algorithm);
     if (data.name.trim()) {
       formData.append("name", data.name.trim());
     }

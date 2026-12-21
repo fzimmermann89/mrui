@@ -64,7 +64,7 @@ export function SignalFields({ mapping, renderField }: Props) {
               </div>
             )}
             {fit ? mapping.grid_fields.map((field) => renderField({ ...field, key: `${path}.${field.key}` }))
-              : renderField({ key: path, shared: false, type: "number", title: "Fixed value" })}
+              : renderField({ key: path, group: "solver", type: "number", title: "Fixed value" })}
           </fieldset>
         );
       })}

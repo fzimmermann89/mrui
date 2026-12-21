@@ -17,6 +17,7 @@ from mrui.job_status import WAITING, JobStatus
 from mrui.jobs import run_reconstruction_job_task
 from mrui.models import CreateJobResponse, Job, JobsListResponse
 from mrui.reconstruction.base import read_encoding
+from mrui.reconstruction.denoising import score_weights
 from mrui.script import reconstruction_script
 from mrui.settings import Settings
 from mrui.storage import (
@@ -189,6 +190,15 @@ def create_job(
         params_model = params_adapter.validate_python(parsed_params)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=exc.errors()[0]["msg"]) from exc
+
+    if (
+        "score-qmri"
+        in (params_model.post_denoiser, getattr(params_model, "denoiser", None))
+        and not score_weights().is_file()
+    ):
+        raise HTTPException(
+            422, "The score-qmri checkpoint is unavailable on this server"
+        )
 
     job_dir.mkdir()
     try:

@@ -12,6 +12,8 @@ from mrui.models import (
     SignalParameter,
 )
 from mrui.reconstruction.base import DensityCompensationParams
+from mrui.reconstruction.denoising import score_weights
+from mrui.reconstruction.postprocessing import ClaheParams, DenoisingParams
 
 router = APIRouter()
 
@@ -29,14 +31,16 @@ def _fields(model: type[BaseModel]) -> list[ParameterField]:
             continue
         if "enum" in prop and prop["type"] != "string":
             continue
+        if key in DenoisingParams.model_fields or key in ClaheParams.model_fields:
+            group = "postprocessing"
+        elif key in DensityCompensationParams.model_fields:
+            group = "preprocessing"
+        else:
+            group = "solver"
+        if "score-qmri" in prop.get("enum", ()) and not score_weights().is_file():
+            prop["enum"].remove("score-qmri")
         fields.append(
-            ParameterField.model_validate(
-                {
-                    "key": key,
-                    "shared": key in DensityCompensationParams.model_fields,
-                    **prop,
-                }
-            )
+            ParameterField.model_validate({"group": group, "key": key, **prop})
         )
     return fields
 

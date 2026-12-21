@@ -23,7 +23,9 @@ class DownloadFormat(str, Enum):
 
 class ParameterField(BaseModel):
     key: str
-    shared: bool
+    group: Literal["preprocessing", "solver", "postprocessing"]
+    labels: dict[str, str] | None = None
+    visible_when: dict[str, list[str]] | None = None
     title: str
     type: Literal["integer", "number", "string", "boolean"]
     description: str | None = None

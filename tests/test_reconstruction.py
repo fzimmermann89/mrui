@@ -37,13 +37,22 @@ from mrui.deps import get_huey
 from mrui.job_status import JobStatus
 from mrui.models import DownloadFormat
 from mrui.reconstruction.base import AlgorithmParamsBase, ReconstructionContext
+from mrui.reconstruction.clahe import clahe
 from mrui.reconstruction.preprocessing import preprocess
 from mrui.settings import Settings
 from mrui.storage import delete_job, load_job
 
 
-def test_algorithm_fields():
+def test_algorithm_fields(tmp_path, monkeypatch):
+    monkeypatch.setenv("MRUI_SCORE_QMRI_WEIGHTS", str(tmp_path / "missing.pt"))
     algorithms = {info.id: info for info in list_algorithms().algorithms}
+    pnp = {field.key: field for field in algorithms["pnp_admm"].fields}
+    assert pnp["denoiser"].enum == ["snraware"]
+    assert pnp["post_denoiser"].enum == ["none", "snraware"]
+    assert (
+        "post_equalization"
+        not in algorithms["quantitative"].default_params.model_dump()
+    )
     fields = {field.key: field for field in algorithms["sense"].fields}
     assert fields["iterations"].minimum == 1
     assert fields["regularization"].type == "number"
@@ -56,6 +65,18 @@ def test_algorithm_fields():
     assert "iterations" not in {
         f.key for f in algorithms["direct_reconstruction"].fields
     }
+
+
+def test_clahe_preserves_coil_ratios_and_limits_background_gain():
+    data = torch.zeros(2, 1, 17, 23, dtype=torch.complex64)
+    data[:, 0, 0, 0] = 1
+    data[0, 0, 1, 1] = 0.001j
+    data[1, 0, 1, 1] = -0.002
+    torch.testing.assert_close(clahe(data, 8, 1), data)
+    result = clahe(data, 8, 2)
+    gain = (result[0, 0, 1, 1] / data[0, 0, 1, 1]).real
+    assert 1 < gain <= 2.001
+    torch.testing.assert_close(result[:, 0, 1, 1], data[:, 0, 1, 1] * gain)
 
 
 def test_signal_form_defaults():
@@ -128,7 +149,14 @@ def test_packed_cartesian_partitions(monkeypatch):
     [
         ("direct_reconstruction", "mr2", '{"csm_algorithm":"none"}'),
         ("direct_reconstruction", "h5", '{"csm_algorithm":"none"}'),
+        ("direct_reconstruction", "mr2", '{"post_equalization":"clahe"}'),
         ("sense", "mr2", None),
+        (
+            "sense",
+            "mr2",
+            '{"post_denoiser":"score-qmri","post_input_mode":"magnitude"}',
+        ),
+        ("pnp_admm", "mr2", '{"denoiser":"score-qmri","iterations":1}'),
         ("wavelet", "mr2", None),
         ("tv", "mr2", '{"cg_tolerance":1e-5}'),
         ("tgv", "mr2", None),
@@ -138,6 +166,8 @@ def test_packed_cartesian_partitions(monkeypatch):
 def test_job_roundtrip(
     tmp_path, settings, monkeypatch, measurement, algorithm, extension, params
 ):
+    if params and "score-qmri" in params and not os.getenv("MRUI_SCORE_QMRI_WEIGHTS"):
+        pytest.skip("Set MRUI_SCORE_QMRI_WEIGHTS to test with a local checkpoint")
     source = tmp_path / f"input.{extension}"
     if extension == "h5":
         measurement.to_file(source)
@@ -353,7 +383,7 @@ def test_viewer_planes_and_batch(settings, monkeypatch):
 def test_mapping_job(
     tmp_path, settings, monkeypatch, measurement, reconstruction, joint
 ):
-    if reconstruction == "snraware" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
+    if reconstruction == "pnp_admm" and not os.getenv("MRUI_SNRAWARE_WEIGHTS"):
         pytest.skip("Set MRUI_SNRAWARE_WEIGHTS to test with a local checkpoint")
     solver = IMAGES_BY_ID[reconstruction]
     options = (
@@ -408,6 +438,7 @@ def test_mapping_job(
         assert image.data[-1].max() < 1e-4
     stats = results.get_window_stats(job.id, "0", settings)
     assert stats.batch_labels == ["Map"]
+    assert stats.map_axis == 0
     assert stats.map_labels == [
         *labels,
         "Amplitude (a.u.)",
@@ -540,6 +571,7 @@ def test_mapping_solver_settings():
             params
         ) == solver.requires_calibration(params.image_settings())
     for invalid in (
+        {"post_equalization": "clahe"},
         {"reconstruction": "direct"},
         {"reconstruction": "quantitative"},
         {"reconstruction": "grappa", "kernel_radius": 7},
@@ -660,7 +692,7 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         mcp_server, "list_algorithms", lambda: list_algorithms().model_dump()
     )
 
-    def submit(url, data):
+    def submit(method, url, data):
         params = QuantitativeParams.model_validate_json(data["params"])
         shared = (
             {"dcf": "pipe", "dcf_iterations": 7}
@@ -672,6 +704,5 @@ def test_mapping_mcp_change_solver(monkeypatch, target):
         )
         return {"job": {}}
 
-    monkeypatch.setattr(mcp_server.api, "post", submit)
-    monkeypatch.setattr(mcp_server, "_response", lambda response: response)
+    monkeypatch.setattr(mcp_server, "_request", submit)
     mcp_server.reconstruct_again(UUID(int=0), params={"reconstruction": target})

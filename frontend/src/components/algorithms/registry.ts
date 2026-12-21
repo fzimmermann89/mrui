@@ -15,18 +15,29 @@ export const customForms: Partial<Record<AlgorithmParams["algorithm"], Component
   quantitative: QuantitativeForm,
 };
 
-const optionLabels: Record<string, string> = {
-  cpu: "CPU",
-  cuda: "CUDA",
-  embedded: "Embedded noise scans",
-  upload: "Upload noise file",
-  pipe: "Pipe–Menon",
-  auto: "Automatic",
-  espirit: "ESPIRiT",
-  ismrmrd: "From file",
-  pypulseq: "PyPulseq",
-};
+type ParameterField = AlgorithmInfo["fields"][number];
 
-export function optionLabel(choice: string) {
-  return optionLabels[choice] ?? choice.charAt(0).toUpperCase() + choice.slice(1);
+export function optionLabel(field: ParameterField, choice: string) {
+  return field.labels?.[choice] ?? choice.charAt(0).toUpperCase() + choice.slice(1);
+}
+
+export function isVisible(field: ParameterField, params: Record<string, unknown>) {
+  return Object.entries(field.visible_when ?? {}).every(([key, choices]) => choices.includes(String(params[key])));
+}
+
+// Mapping owns postprocessing and any fields shared with its image solver.
+export function mappingSolverFields(mapping: AlgorithmInfo, solver: AlgorithmInfo) {
+  const keys = new Set(mapping.fields.map(({ key }) => key));
+  return solver.fields.filter(({ key, group }) => group !== "postprocessing" && !keys.has(key));
+}
+
+export function visibleParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
+  const algorithm = algorithms.find((item) => item.id === params.algorithm);
+  const solver = params.algorithm === "quantitative"
+    ? algorithms.find((item) => item.id === params.reconstruction)
+    : undefined;
+  const fields = [...(algorithm?.fields ?? [])];
+  if (algorithm && solver) fields.push(...mappingSolverFields(algorithm, solver));
+  const hidden = new Set(fields.filter((field) => !isVisible(field, params)).map(({ key }) => key));
+  return Object.entries(params).filter(([key]) => key !== "algorithm" && !hidden.has(key));
 }

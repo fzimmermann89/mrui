@@ -131,10 +131,17 @@ the defaults (regularization `0.005`, `60` iterations). The original result stay
 
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
-You can also try iterative SENSE, GRAPPA, TV, TGV or plug-and-play with SNRAware-small.
+You can also try iterative SENSE, GRAPPA, TV or TGV.
 **Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
-GRAPPA needs Cartesian data with enough calibration samples. SNRAware downloads and
-caches its weights on first use.
+GRAPPA needs Cartesian data with enough calibration samples.
+
+**PnP-ADMM** denoises at each iteration. **Postprocessing** can denoise once
+after reconstruction, before any quantitative fit. Optional CLAHE changes saved
+image intensities and is unavailable for quantitative mapping.
+
+SNRAware-small downloads its weights on first use. For score-qmri, put the MR2 EMA
+checkpoint (run 829982) at `.weights/score-qmri.pt` (`/data/weights/score-qmri.pt`
+in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`. Exported scripts need the same weights.
 
 Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan
@@ -205,7 +212,7 @@ After frontend changes, run `npm run build --prefix frontend` and commit the upd
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
 [IMAGE_ALGORITHMS](mrui/algorithms/images.py). This makes it available both on its own and
 for mapping. Keep each method and its settings in one file under
-`mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+`mrui/algorithms/`. Shared preprocessing, initialization and postprocessing live in [mrui/reconstruction/](mrui/reconstruction/).
 
 **Add a signal model** in [signals.py](mrui/algorithms/signals.py). Subclass
 `SignalParams` and add the class to `SIGNAL_MODELS`. Give it a unique literal
@@ -220,7 +227,7 @@ the initial mode and `json_schema_extra` supplies the alternative grid or fixed
 value. The form, map order and exported script follow the model definition.
 
 MRui builds the settings form from Pydantic fields.
-See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.
+See [algorithm forms](frontend/src/components/algorithms/README.md) for conditional settings and custom layouts.
 
 Explore the [API docs](http://localhost:8000/docs) while MRui is running.
 For MCP over stdio, run `uv run --isolated --only-group mcp python -m mrui.mcp_server` from the repository root.

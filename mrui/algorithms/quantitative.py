@@ -13,10 +13,11 @@ from pydantic import Field, model_validator
 from mrui.algorithms.images import IMAGES_BY_ID
 from mrui.algorithms.signals import SignalModel, T2Params
 from mrui.reconstruction.base import (
-    AlgorithmParamsBase,
+    CommonParams,
     ReconstructionAlgorithm,
     ReconstructionContext,
 )
+from mrui.reconstruction.postprocessing import ClaheParams
 from mrui.reconstruction.preprocessing import separate_slice_stacks
 
 
@@ -42,7 +43,7 @@ def parse_times_ms(text: str, fitted: int) -> torch.Tensor:
     return checked_times(torch.tensor(values) / 1000, fitted)
 
 
-class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
+class QuantitativeParams(CommonParams, frozen=True, extra="allow"):
     algorithm: Literal["quantitative"] = "quantitative"
     reconstruction: str = Field(
         default="direct_reconstruction",
@@ -74,6 +75,10 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
         name = values.get("reconstruction", "direct_reconstruction")
         if not isinstance(name, str) or name not in IMAGES_BY_ID:
             raise ValueError("Choose a registered image reconstruction")
+        if values.keys() & ClaheParams.model_fields.keys():
+            raise ValueError(
+                "Contrast enhancement is unavailable for quantitative mapping"
+            )
         # Only the selected solver may supply extra fields in the flat job settings.
         model = IMAGES_BY_ID[name].params_model
         options = {
@@ -83,9 +88,12 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
             and (key in model.model_fields or key not in cls.model_fields)
         }
         settings = model.model_validate(options)
-        return {**values, **settings.model_dump(exclude={"algorithm"})}
+        return {
+            **values,
+            **settings.model_dump(exclude={"algorithm", *ClaheParams.model_fields}),
+        }
 
-    def image_settings(self) -> AlgorithmParamsBase:
+    def image_settings(self) -> CommonParams:
         model = IMAGES_BY_ID[self.reconstruction].params_model
         return model.model_validate(
             self.model_dump(include=set(model.model_fields) - {"algorithm"})
@@ -93,6 +101,12 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
 
     @model_validator(mode="after")
     def validate_mapping(self) -> Self:
+        if (
+            self.matching == "complex"
+            and self.post_denoiser == "score-qmri"
+            and self.post_input_mode == "magnitude"
+        ):
+            raise ValueError("Complex matching requires complex denoiser input")
         if self.times_ms.strip():
             parse_times_ms(self.times_ms, len(self.signal_model.grids))
         elif self.signal_model.timing is None:
@@ -201,6 +215,8 @@ def map_series(
     params: QuantitativeParams,
     context: ReconstructionContext,
     reconstruct_images: Callable[[KData, ReconstructionContext], IData],
+    *,
+    postprocess: tuple[Callable, ...] = (),
 ) -> IData:
     kdata = separate_slice_stacks(kdata)
     if context.calibration is not None:
@@ -222,6 +238,8 @@ def map_series(
     if complex_fit:
         context = replace(context, csm_reference=index)
     image = reconstruct_images(kdata, context)
+    for step in postprocess:
+        image = step(image, params, kdata.shape[-4], context.progress)
     # Position can distinguish slices even when the slice counter is absent.
     header = image.header
     dim = axis - len(image.shape)
@@ -263,5 +281,9 @@ class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
         solver = IMAGES_BY_ID[params.reconstruction]
         settings = params.image_settings()
         return map_series(
-            kdata, params, context, lambda data, ctx: solver.run(data, settings, ctx)
+            kdata,
+            params,
+            context,
+            lambda data, ctx: solver.run(data, settings, ctx),
+            postprocess=params.postprocessing_steps(),
         )

@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { optionLabel } from "@/components/algorithms/registry";
+import { optionLabel, visibleParams } from "@/components/algorithms/registry";
 import { VolumeViewer } from "@/components/viewer/VolumeViewer";
 import { KSpaceViewer } from "@/components/viewer/KSpaceViewer";
 import type { AlgorithmInfo, AlgorithmParams, Job, SignalModel } from "@/types";
@@ -45,17 +45,19 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
   const solver = params.algorithm === "quantitative"
     ? algorithms.find((item) => item.id === params.reconstruction)
     : undefined;
-  const rows = Object.entries(params)
-    .filter(([key, value]) => key !== "algorithm" && value != null && key !== "signal_model")
-    .map(([key, value]) => {
+  const rows = visibleParams(params, algorithms)
+    .filter(([key, value]) => value != null && key !== "signal_model")
+    .flatMap(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
         ?? solver?.fields.find((field) => field.key === key);
+      const post = field?.group === "postprocessing";
+      if (post && value === "none") return [];
       if (key === "times_ms" && !String(value).trim()) return { label: "Acquisition times", value: "From header" };
       return {
-        label: field?.title ?? formatParamLabel(key),
+        label: post ? `Postprocessing / ${field.title}` : field?.title ?? formatParamLabel(key),
         value: key === "reconstruction" && solver
           ? solver.name
-          : field?.enum ? optionLabel(String(value)) : String(value),
+          : field?.enum ? optionLabel(field, String(value)) : String(value),
       };
     });
   if (params.algorithm === "quantitative") rows.push(...describeSignal(params.signal_model, algorithm));
@@ -134,7 +136,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
                 {algorithmName}
               </span>
             </TooltipTrigger>
-            <TooltipContent side="bottom" className="text-xs max-w-[260px]">
+            <TooltipContent side="bottom" className="text-xs max-w-[min(360px,95vw)]">
               <div className="space-y-1">
                 {algorithmDescription && (
                   <p className="text-[var(--color-muted-foreground)] text-xs">{algorithmDescription}</p>
