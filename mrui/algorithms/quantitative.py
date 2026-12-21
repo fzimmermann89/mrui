@@ -45,6 +45,8 @@ def parse_times_ms(text: str, fitted: int) -> torch.Tensor:
 
 class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
     algorithm: Literal["quantitative"] = "quantitative"
+    # Nonlinear contrast enhancement would change the signal evolution.
+    post_equalization: Literal["none"] = "none"
     reconstruction: str = Field(
         default="direct_reconstruction",
         title="Image reconstruction",

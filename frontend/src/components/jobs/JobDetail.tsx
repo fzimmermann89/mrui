@@ -49,7 +49,8 @@ function describeParams(params: AlgorithmParams, algorithms: AlgorithmInfo[]) {
     .filter(([key, value]) => key !== "algorithm" && value != null && key !== "signal_model")
     .flatMap(([key, value]) => {
       const field = algorithm?.fields.find((field) => field.key === key)
-        ?? solver?.fields.find((field) => field.key === key);
+        ?? solver?.fields.find((field) => field.group !== "postprocessing" && field.key === key);
+      if (!field && solver?.fields.some((item) => item.key === key)) return [];
       if (field && !isVisible(field, params)) return [];
       const post = field?.group === "postprocessing";
       if (post && value === "none") return [];

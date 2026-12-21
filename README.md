@@ -135,7 +135,9 @@ You can also try iterative SENSE, GRAPPA, TV or TGV.
 **Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
 GRAPPA needs Cartesian data with enough calibration samples.
 
-**Postprocessing** optionally denoises reconstructed images once, before any quantitative fit.
+**Postprocessing** can denoise images once, before any quantitative fit.
+For image reconstructions, **Contrast enhancement** applies CLAHE to each magnitude
+slice after optional denoising. It changes saved intensities and can amplify noise.
 **PnP-ADMM** alternates complex denoising with fits to the measured k-space.
 The two stages have independent denoiser and noise settings. SNRAware-small downloads and caches its weights on first use. To enable **score-qmri**,
 place the MR2 EMA checkpoint (run 829982) at `.weights/score-qmri.pt`

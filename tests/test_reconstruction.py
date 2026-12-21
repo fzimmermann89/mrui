@@ -54,6 +54,12 @@ def test_algorithm_fields(tmp_path, monkeypatch):
     assert pnp["contrast"].visible_when == {"denoiser": ["score-qmri"]}
     assert pnp["post_contrast"].visible_when == {"post_denoiser": ["score-qmri"]}
     assert pnp["post_contrast"].labels == pnp["contrast"].labels
+    assert "post_equalization" in pnp
+    assert not any(
+        field.key == "post_equalization" for field in algorithms["quantitative"].fields
+    )
+    with pytest.raises(ValueError):
+        QuantitativeParams.model_validate({"post_equalization": "clahe"})
     fields = {field.key: field for field in algorithms["sense"].fields}
     assert fields["iterations"].minimum == 1
     assert fields["regularization"].type == "number"
@@ -138,6 +144,7 @@ def test_packed_cartesian_partitions(monkeypatch):
     [
         ("direct_reconstruction", "mr2", '{"csm_algorithm":"none"}'),
         ("direct_reconstruction", "h5", '{"csm_algorithm":"none"}'),
+        ("direct_reconstruction", "mr2", '{"post_equalization":"clahe"}'),
         ("sense", "mr2", None),
         (
             "sense",

@@ -17,7 +17,7 @@ def _settings(job: Job) -> str:
     # Keep nested signal settings as constructors in the generated Python.
     values = dict(job.params)
     del values["algorithm"]
-    if job.params.post_denoiser == "none":
+    if job.params.post_denoiser == "none" and job.params.post_equalization == "none":
         for key in postprocessing.PostprocessingParams.model_fields:
             del values[key]
     if isinstance(job.params, QuantitativeParams):
@@ -62,7 +62,7 @@ def reconstruction_script(job: Job) -> str:
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
     post = ""
-    if job.params.post_denoiser != "none":
+    if job.params.post_denoiser != "none" or job.params.post_equalization != "none":
         modules.update((denoising, postprocessing))
         post = ", postprocess=postprocess"
     if mapping:

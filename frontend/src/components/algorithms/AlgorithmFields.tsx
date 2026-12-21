@@ -87,7 +87,12 @@ export function AlgorithmFields({ algorithm, algorithms, embeddedTrajectory }: P
       {postprocessing.length > 0 && (
         <fieldset className="col-span-full grid min-w-0 grid-cols-1 gap-x-4 gap-y-3 rounded-lg border bg-[var(--color-sidebar)] p-3 @sm:grid-cols-2">
           <legend className="px-1 text-sm font-medium">Postprocessing</legend>
-          {postprocessing.map(renderField)}
+          {postprocessing.filter((field) => !field.visible_when).map((step) => (
+            <div key={step.key} className="grid min-w-0 content-start gap-y-3">
+              {renderField(step)}
+              {postprocessing.filter((field) => field.visible_when?.[step.key]).map(renderField)}
+            </div>
+          ))}
         </fieldset>
       )}
     </div>

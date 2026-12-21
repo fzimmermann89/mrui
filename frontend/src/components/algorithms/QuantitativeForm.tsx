@@ -12,7 +12,7 @@ export function QuantitativeForm({ algorithm: mapping, algorithms, fields, rende
   const solvers = algorithms.filter(({ id }) => selector?.enum?.includes(id));
   const solver = solvers.find(({ id }) => id === reconstruction);
   const mappingKeys = new Set(mapping.fields.map(({ key }) => key));
-  const solverFields = solver?.fields.filter(({ key }) => !mappingKeys.has(key)) ?? [];
+  const solverFields = solver?.fields.filter(({ key, group }) => group !== "postprocessing" && !mappingKeys.has(key)) ?? [];
 
   function changeSolver(id: string) {
     const next = solvers.find((item) => item.id === id);
