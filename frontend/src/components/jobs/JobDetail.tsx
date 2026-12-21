@@ -132,7 +132,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
         <TooltipProvider delayDuration={200}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span tabIndex={0} className="truncate cursor-help hover:text-[var(--color-foreground)]">
+              <span tabIndex={0} className="shrink-0 max-w-[45%] truncate cursor-help hover:text-[var(--color-foreground)]">
                 {algorithmName}
               </span>
             </TooltipTrigger>
@@ -171,7 +171,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
         )}
       </div>
       {job.input_available && (
-        <div className="flex rounded bg-[var(--color-muted)] p-0.5">
+        <div className="flex shrink-0 rounded bg-[var(--color-muted)] p-0.5">
           {[false, true].map((kspace) => (
             <button
               key={String(kspace)}
@@ -187,7 +187,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
           ))}
         </div>
       )}
-      {controls}
+      {controls ?? <div className="viewer-toolbar flex-1 min-w-0" />}
       <div className="job-actions ml-auto flex items-center gap-1 shrink-0">
         {hasResult && (
           <DropdownMenu>
