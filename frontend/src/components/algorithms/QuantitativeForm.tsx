@@ -19,8 +19,8 @@ export function QuantitativeForm({ algorithm: mapping, algorithms, fields, rende
     if (!next || next === solver) return;
     // Keep mapping and shared settings, but reset solver-specific values to their own defaults.
     const params = { ...getValues("params") };
-    for (const { key, shared } of solverFields) {
-      if (!shared || !(key in next.default_params)) delete params[key];
+    for (const { key, group } of solverFields) {
+      if (group === "solver" || !(key in next.default_params)) delete params[key];
     }
     setValue("params", { ...next.default_params, ...params, reconstruction: id }, { shouldDirty: true });
   }

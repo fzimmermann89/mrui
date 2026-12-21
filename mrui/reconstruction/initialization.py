@@ -9,8 +9,8 @@ from mrui.reconstruction.base import (
     ReconstructionContext,
     RegularizedParams,
     coil_sensitivities,
-    image_scale,
 )
+from mrui.reconstruction.preprocessing import image_scale
 
 
 def encoding(context: ReconstructionContext, kdata: KData, csm: str) -> LinearOperator:

@@ -10,15 +10,15 @@ from io import StringIO
 from mrui.algorithms import get_algorithm, signals
 from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
-from mrui.reconstruction import base, denoising, preprocessing
+from mrui.reconstruction import base, denoising, postprocessing, preprocessing
 
 
 def _settings(job: Job) -> str:
     # Keep nested signal settings as constructors in the generated Python.
     values = dict(job.params)
     del values["algorithm"]
-    if job.params.denoiser == "none":
-        for key in denoising.DenoiserParams.model_fields:
+    if job.params.post_denoiser == "none":
+        for key in postprocessing.PostprocessingParams.model_fields:
             del values[key]
     if isinstance(job.params, QuantitativeParams):
         del values["reconstruction"]
@@ -61,10 +61,10 @@ def reconstruction_script(job: Job) -> str:
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
     modules = {base, preprocessing, solver}
-    postprocess = image_algorithm.postprocessing and job.params.denoiser != "none"
-    if postprocess:
-        modules.add(denoising)
-        helpers.extend([getsource(base.image_scale), getsource(base.with_denoising)])
+    post = ""
+    if job.params.post_denoiser != "none":
+        modules.update((denoising, postprocessing))
+        post = ", postprocess=postprocess"
     if mapping:
         modules.add(signals)
         sections.extend(
@@ -106,14 +106,13 @@ def reconstruction_script(job: Job) -> str:
         ]
     )
     runner = f"{cls.__name__}().run"
-    if postprocess:
-        runner = f"with_denoising({runner})"
     if mapping:
         sections.append(f"""def run_mapping(kdata: KData, settings: Settings, context: ReconstructionContext) -> IData:
     def reconstruct_images(data: KData, ctx: ReconstructionContext) -> IData:
         return {runner}(data, settings, ctx)
 
-    return map_series(kdata, settings, context, reconstruct_images)""")
+    return map_series(kdata, settings, context, reconstruct_images{post})""")
+        post = ""
         runner = "run_mapping"
     sections.append(f"""if __name__ == "__main__":
     settings = Settings()
@@ -124,7 +123,7 @@ def reconstruction_script(job: Job) -> str:
     image = reconstruct(
         directory / settings.input_filename,
         settings,
-        {runner},
+        {runner}{post},
         encoding=Encoding(settings.trajectory_calculator, settings.embedded_calibration),
         needs_calibration={algorithm.requires_calibration(job.params)},
     )
@@ -134,7 +133,7 @@ def reconstruction_script(job: Job) -> str:
     body = "\n\n\n".join(section.rstrip() for section in sections)
     models = (*type(job.params).__mro__, *image_algorithm.params_model.__mro__)
     types = {c.__name__ for c in models if issubclass(c, base.AlgorithmParamsBase)}
-    types.update(("ParamsT", "DenoiserParams"))
+    types.update(("ParamsT", "PostprocessingParams"))
     body = tokenize.untokenize(
         token._replace(string="Settings")
         if token.type == tokenize.NAME and token.string in types

@@ -78,7 +78,11 @@ def reconstruct_again(
             if item["id"] == algorithm:
                 keep.update(field["key"] for field in item["fields"])
             elif item["id"] == solver:
-                keep.update(field["key"] for field in item["fields"] if field["shared"])
+                keep.update(
+                    field["key"]
+                    for field in item["fields"]
+                    if field["group"] != "solver"
+                )
         settings = {key: value for key, value in settings.items() if key in keep}
     settings.update(params or {})
     response = _request(

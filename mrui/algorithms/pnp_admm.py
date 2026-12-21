@@ -11,19 +11,33 @@ from mrui.reconstruction.base import (
     AlgorithmParamsBase,
     ReconstructionAlgorithm,
     ReconstructionContext,
-    image_scale,
 )
 from mrui.reconstruction.denoising import make_denoiser
 from mrui.reconstruction.initialization import encoding
+from mrui.reconstruction.postprocessing import (
+    Contrast,
+    NoisePercent,
+    OutputHead,
+    denoiser_labels,
+)
+from mrui.reconstruction.preprocessing import image_scale
 
 
 class PnPParams(AlgorithmParamsBase, frozen=True):
     algorithm: Literal["pnp_admm"] = "pnp_admm"
     denoiser: Literal["snraware", "score-qmri"] = Field(
         default="snraware",
+        json_schema_extra={"labels": denoiser_labels},
         description="Apply this denoiser to the complex image at every ADMM step.",
     )
-    input_mode: Literal["complex"] = "complex"
+    noise_percent: NoisePercent = 2.0
+    contrast: Contrast = Field(
+        default="t2w", json_schema_extra={"visible_when": {"denoiser": ["score-qmri"]}}
+    )
+    output_head: OutputHead = Field(
+        default="sharp",
+        json_schema_extra={"visible_when": {"denoiser": ["score-qmri"]}},
+    )
     iterations: int = Field(
         default=3,
         ge=1,
@@ -47,13 +61,13 @@ class PnPParams(AlgorithmParamsBase, frozen=True):
         default=1e-6,
         ge=0,
         allow_inf_nan=False,
+        lt=1,
         title="CG tolerance",
-        description="Absolute residual tolerance for each CG solve.",
+        description="Relative residual tolerance for each CG solve.",
     )
 
 
 class PnPAlgorithm(ReconstructionAlgorithm[PnPParams]):
-    postprocessing = False
     name = "PnP-ADMM"
     description = "Alternates data consistency with pretrained denoising of each complex image plane."
     params_model = PnPParams
@@ -69,28 +83,30 @@ class PnPAlgorithm(ReconstructionAlgorithm[PnPParams]):
         (rhs,) = op.H(kdata.data)
         rho = params.rho
         system = op.gram + rho
-        # The thesis starts and ends with a data-consistent CG solve.
-        (x,) = cg(
-            system,
-            rhs,
-            max_iterations=params.cg_iterations,
-            tolerance=params.cg_tolerance,
-        )
+
+        def solve(b: torch.Tensor, initial: torch.Tensor | None = None) -> torch.Tensor:
+            (result,) = cg(
+                system,
+                b,
+                initial_value=initial,
+                max_iterations=params.cg_iterations,
+                tolerance=params.cg_tolerance * float(b.norm()),
+            )
+            return result
+
+        x = solve(rhs)
         denoise = make_denoiser(
-            params,
+            params.denoiser,
+            params.noise_percent,
             image_scale(x),
-            kdata.shape[-4] == 1 or params.csm_algorithm == "none",
+            coilwise=kdata.shape[-4] == 1 or x.shape[-4] > 1,
+            contrast=params.contrast,
+            output_head=params.output_head,
         )
         u = torch.zeros_like(x)
         for iteration in range(1, params.iterations + 1):
             context.progress("ADMM", iteration)
             z = denoise(x + u)
-            (x,) = cg(
-                system,
-                rhs + rho * (z - u),
-                initial_value=x,
-                max_iterations=params.cg_iterations,
-                tolerance=params.cg_tolerance,
-            )
+            x = solve(rhs + rho * (z - u), x)
             u = u + x - z
         return IData.from_tensor_and_kheader(x, kdata.header)

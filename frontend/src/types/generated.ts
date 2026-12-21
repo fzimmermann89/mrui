@@ -411,39 +411,39 @@ export interface components {
         /** DirectReconstructionParams */
         DirectReconstructionParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -520,39 +520,39 @@ export interface components {
         /** GrappaParams */
         GrappaParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -723,39 +723,39 @@ export interface components {
         /** LowRankParams */
         LowRankParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -878,8 +878,19 @@ export interface components {
         ParameterField: {
             /** Key */
             key: string;
-            /** Shared */
-            shared: boolean;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "preprocessing" | "solver" | "postprocessing";
+            /** Labels */
+            labels?: {
+                [key: string]: string;
+            } | null;
+            /** Visible When */
+            visible_when?: {
+                [key: string]: string[];
+            } | null;
             /** Title */
             title: string;
             /**
@@ -900,37 +911,38 @@ export interface components {
         PnPParams: {
             /**
              * Denoiser
-             * @description Apply this denoiser to the complex image at every ADMM step.
-             * @default snraware
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
              * @enum {string}
              */
-            denoiser: "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Input Mode
-             * @default complex
-             * @constant
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -975,6 +987,33 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Denoiser
+             * @description Apply this denoiser to the complex image at every ADMM step.
+             * @default snraware
+             * @enum {string}
+             */
+            denoiser: "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            output_head: "standard" | "sharp";
+            /**
              * ADMM iterations
              * @description Each iteration denoises the image and fits it back to the measured data.
              * @default 3
@@ -994,7 +1033,7 @@ export interface components {
             cg_iterations: number;
             /**
              * CG tolerance
-             * @description Absolute residual tolerance for each CG solve.
+             * @description Relative residual tolerance for each CG solve.
              * @default 0.000001
              */
             cg_tolerance: number;
@@ -1002,39 +1041,39 @@ export interface components {
         /** QuantitativeParams */
         QuantitativeParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1140,39 +1179,39 @@ export interface components {
         /** SenseParams */
         SenseParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1304,39 +1343,39 @@ export interface components {
         /** TgvParams */
         TgvParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1408,39 +1447,39 @@ export interface components {
         /** TvParams */
         TvParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1519,39 +1558,39 @@ export interface components {
         /** WaveletParams */
         WaveletParams: {
             /**
-             * Postprocessing
-             * @description Apply a pretrained network to each 2D image plane.
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
              * @default none
              * @enum {string}
              */
-            denoiser: "none" | "snraware" | "score-qmri";
+            post_denoiser: "none" | "snraware" | "score-qmri";
             /**
-             * Denoiser input
-             * @description Complex preserves phase. Magnitude discards phase before denoising.
-             * @default complex
-             * @enum {string}
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
              */
-            input_mode: "complex" | "magnitude";
+            post_noise_percent: number;
             /**
              * Contrast
              * @description Select the acquired image contrast for score-qmri conditioning.
              * @default t2w
              * @enum {string}
              */
-            contrast: "t2w" | "t1w" | "flair" | "m0";
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
             /**
              * Output
              * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
              * @default sharp
              * @enum {string}
              */
-            output_head: "standard" | "sharp";
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1642,6 +1681,8 @@ export interface components {
             batch_labels: string[];
             /** Map Labels */
             map_labels: string[];
+            /** Map Axis */
+            map_axis: number | null;
         };
     };
     responses: never;

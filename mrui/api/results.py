@@ -170,6 +170,7 @@ class WindowStatsResponse(BaseModel):
     spacing: tuple[float, float, float]
     batch_labels: list[str]
     map_labels: list[str]
+    map_axis: int | None
 
 
 @router.get(
@@ -201,8 +202,10 @@ def get_window_stats(
         labels.append(names[0].capitalize() if len(names) == 1 else f"Dim {axis + 1}")
 
     map_labels = []
+    map_axis = None
     if isinstance(job.params, QuantitativeParams):
-        labels[job.params.series_dim] = "Map"
+        map_axis = job.params.series_dim
+        labels[map_axis] = "Map"
         map_labels = job.params.map_labels
 
     # Keep one intensity window across the slices of a 2D stack.
@@ -234,6 +237,7 @@ def get_window_stats(
         spacing=spacing,
         batch_labels=labels,
         map_labels=map_labels,
+        map_axis=map_axis,
     )
 
 

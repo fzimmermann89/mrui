@@ -137,7 +137,7 @@ GRAPPA needs Cartesian data with enough calibration samples.
 
 **Postprocessing** optionally denoises reconstructed images once, before any quantitative fit.
 **PnP-ADMM** alternates complex denoising with fits to the measured k-space.
-Both download and cache SNRAware-small on first use. To enable **score-qmri**,
+The two stages have independent denoiser and noise settings. SNRAware-small downloads and caches its weights on first use. To enable **score-qmri**,
 place the MR2 EMA checkpoint (run 829982) at `.weights/score-qmri.pt`
 (`/data/weights/score-qmri.pt` in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`.
 Exported scripts need the same weights.
@@ -211,7 +211,7 @@ After frontend changes, run `npm run build --prefix frontend` and commit the upd
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
 [IMAGE_ALGORITHMS](mrui/algorithms/images.py). This makes it available both on its own and
 for mapping. Keep each method and its settings in one file under
-`mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+`mrui/algorithms/`. Shared preprocessing, initialization and postprocessing live in [mrui/reconstruction/](mrui/reconstruction/).
 
 **Add a signal model** in [signals.py](mrui/algorithms/signals.py). Subclass
 `SignalParams` and add the class to `SIGNAL_MODELS`. Give it a unique literal
@@ -226,7 +226,7 @@ the initial mode and `json_schema_extra` supplies the alternative grid or fixed
 value. The form, map order and exported script follow the model definition.
 
 MRui builds the settings form from Pydantic fields.
-See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.
+See [algorithm forms](frontend/src/components/algorithms/README.md) for conditional settings and custom layouts.
 
 Explore the [API docs](http://localhost:8000/docs) while MRui is running.
 For MCP over stdio, run `uv run --isolated --only-group mcp python -m mrui.mcp_server` from the repository root.

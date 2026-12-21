@@ -5,42 +5,10 @@ from math import log
 from os import getenv
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal
 
 import torch
 import torch.nn.functional as F
 from mr2.nn.nets import SNRAware, UNet
-from pydantic import BaseModel, Field
-
-
-class DenoiserParams(BaseModel, frozen=True):
-    denoiser: Literal["none", "snraware", "score-qmri"] = Field(
-        default="none",
-        title="Postprocessing",
-        description="Apply a pretrained network to each 2D image plane.",
-    )
-    input_mode: Literal["complex", "magnitude"] = Field(
-        default="complex",
-        title="Denoiser input",
-        description="Complex preserves phase. Magnitude discards phase before denoising.",
-    )
-    contrast: Literal["t2w", "t1w", "flair", "m0"] = Field(
-        default="t2w",
-        description="Select the acquired image contrast for score-qmri conditioning.",
-    )
-    output_head: Literal["standard", "sharp"] = Field(
-        default="sharp",
-        title="Output",
-        description="Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.",
-    )
-    noise_percent: float = Field(
-        default=2.0,
-        ge=0.001,
-        allow_inf_nan=False,
-        title="Noise level (%)",
-        description="Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.",
-    )
-
 
 TILE, OVERLAP = 64, 16
 STRIDE = TILE - OVERLAP
@@ -172,23 +140,32 @@ def score_denoiser(
 
 
 def make_denoiser(
-    params: DenoiserParams, scale: torch.Tensor, coilwise: bool
+    denoiser: str,
+    noise_percent: float,
+    scale: torch.Tensor,
+    *,
+    coilwise: bool,
+    contrast: str,
+    output_head: str,
+    input_mode: str = "complex",
 ) -> Callable[[torch.Tensor], torch.Tensor]:
     """Keep the original image scale across slices and solver iterations."""
-    sigma = scale.new_tensor(params.noise_percent / 100, dtype=torch.float32)
-    if params.denoiser == "snraware":
+    sigma = scale.new_tensor(noise_percent / 100, dtype=torch.float32)
+    if denoiser == "snraware":
         model = load_snraware().to(scale.device)
         return lambda image: snraware_denoise(model, image, sigma * scale)
 
-    magnitude = params.input_mode == "magnitude"
+    if denoiser != "score-qmri":
+        raise ValueError(f"Unknown denoiser: {denoiser}")
+    magnitude = input_mode == "magnitude"
     # DatasetKind indices in the score-qmri training checkpoint.
     if magnitude:
-        kind = {"t1w": 9, "t2w": 10, "flair": 11, "m0": 13}[params.contrast]
-    elif params.contrast == "m0":
+        kind = {"t1w": 9, "t2w": 10, "flair": 11, "m0": 13}[contrast]
+    elif contrast == "m0":
         kind = 12
     else:
-        kind = {"t1w": 0, "t2w": 2, "flair": 4}[params.contrast] + int(not coilwise)
-    predict = score_denoiser(sigma, kind, params.output_head == "sharp")
+        kind = {"t1w": 0, "t2w": 2, "flair": 4}[contrast] + int(not coilwise)
+    predict = score_denoiser(sigma, kind, output_head == "sharp")
 
     def denoise(image: torch.Tensor) -> torch.Tensor:
         if magnitude:

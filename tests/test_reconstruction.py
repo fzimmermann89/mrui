@@ -47,10 +47,13 @@ def test_algorithm_fields(tmp_path, monkeypatch):
     algorithms = {info.id: info for info in list_algorithms().algorithms}
     for key in ("pnp_admm", "direct_reconstruction"):
         fields = {field.key: field for field in algorithms[key].fields}
-        assert fields["denoiser"].enum == (
-            ["snraware"] if key == "pnp_admm" else ["none", "snraware"]
-        )
-        assert ("input_mode" in fields) == (key == "direct_reconstruction")
+        assert fields["post_denoiser"].enum == ["none", "snraware"]
+        assert fields["post_contrast"].group == "postprocessing"
+    pnp = {field.key: field for field in algorithms["pnp_admm"].fields}
+    assert pnp["denoiser"].enum == ["snraware"]
+    assert pnp["contrast"].visible_when == {"denoiser": ["score-qmri"]}
+    assert pnp["post_contrast"].visible_when == {"post_denoiser": ["score-qmri"]}
+    assert pnp["post_contrast"].labels == pnp["contrast"].labels
     fields = {field.key: field for field in algorithms["sense"].fields}
     assert fields["iterations"].minimum == 1
     assert fields["regularization"].type == "number"
@@ -139,7 +142,7 @@ def test_packed_cartesian_partitions(monkeypatch):
         (
             "sense",
             "mr2",
-            '{"denoiser":"score-qmri","input_mode":"magnitude"}',
+            '{"post_denoiser":"score-qmri","post_input_mode":"magnitude"}',
         ),
         ("pnp_admm", "mr2", '{"denoiser":"score-qmri","iterations":1}'),
         ("wavelet", "mr2", None),
@@ -423,6 +426,7 @@ def test_mapping_job(
         assert image.data[-1].max() < 1e-4
     stats = results.get_window_stats(job.id, "0", settings)
     assert stats.batch_labels == ["Map"]
+    assert stats.map_axis == 0
     assert stats.map_labels == [
         *labels,
         "Amplitude (a.u.)",

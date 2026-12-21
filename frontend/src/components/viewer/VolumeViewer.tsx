@@ -56,7 +56,7 @@ export function VolumeViewer({ job, comparison, resultShape, renderHeader }: Vol
   const spacing = stats.data?.spacing ?? [1, 1, 1];
 
   const linked = view === "linked";
-  const mapAxis = job.params.algorithm === "quantitative" ? job.params.series_dim : -1;
+  const mapAxis = stats.data?.map_axis ?? -1;
   const stackAxis = labels.indexOf("Slice");
   const is3D = size.every((n) => n > 1);
   const scrollBatch = !is3D && stackAxis < 0 && mapAxis < 0 ? batchDims.map((n) => n > 1).lastIndexOf(true) : stackAxis;

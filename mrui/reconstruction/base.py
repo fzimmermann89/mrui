@@ -16,7 +16,7 @@ from mr2.data.traj_calculators import (
 )
 from pydantic import ConfigDict, Field, model_validator
 
-from mrui.reconstruction.denoising import DenoiserParams, make_denoiser
+from mrui.reconstruction.postprocessing import PostprocessingParams, postprocess
 from mrui.reconstruction.preprocessing import (
     load_noise,
     preprocess,
@@ -55,18 +55,25 @@ def read_encoding(path: Path, trajectory: str) -> Encoding:
     return Encoding(trajectory, embedded)
 
 
-class AlgorithmParamsBase(DenoiserParams, frozen=True):
+class AlgorithmParamsBase(PostprocessingParams, frozen=True):
     """Base class for algorithm parameter models."""
 
     algorithm: str
     model_config = ConfigDict(extra="forbid")
     device: Literal["cpu", "cuda"] = Field(
         default="cpu",
+        json_schema_extra={"labels": {"cpu": "CPU", "cuda": "CUDA"}},
         description="CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.",
     )
     prewhitening: Literal["off", "embedded", "upload"] = Field(
         default="off",
         title="Noise prewhitening",
+        json_schema_extra={
+            "labels": {
+                "embedded": "Embedded noise scans",
+                "upload": "Upload noise file",
+            }
+        },
         description="Use noise scans from the input or a separate measurement to reduce correlated noise between coils.",
     )
     noise_filename: str | None = None
@@ -79,12 +86,20 @@ class AlgorithmParamsBase(DenoiserParams, frozen=True):
     trajectory_calculator: Literal["auto", "ismrmrd", "cartesian", "pypulseq"] = Field(
         default="auto",
         title="Trajectory",
+        json_schema_extra={
+            "labels": {
+                "auto": "Automatic",
+                "ismrmrd": "From file",
+                "pypulseq": "PyPulseq",
+            }
+        },
         description="Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.",
     )
     pulseq_filename: str | None = None
     csm_algorithm: Literal["walsh", "inati", "espirit", "none"] = Field(
         default="walsh",
         title="Coil sensitivity maps",
+        json_schema_extra={"labels": {"espirit": "ESPIRiT"}},
         description="Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.",
     )
 
@@ -122,12 +137,14 @@ class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     dcf: Literal["voronoi", "pipe"] = Field(
         default="voronoi",
         title="Density compensation",
+        json_schema_extra={"labels": {"pipe": "Pipe–Menon"}},
         description="Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.",
     )
     dcf_iterations: int = Field(
         default=10,
         ge=1,
         title="Pipe–Menon iterations",
+        json_schema_extra={"visible_when": {"dcf": ["pipe"]}},
         description="More iterations refine density weights and increase preprocessing time.",
     )
 
@@ -194,35 +211,6 @@ def trajectory(
 ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
 
 
-def image_scale(image: torch.Tensor) -> torch.Tensor:
-    """Reference intensity in scanner units, shared across slices and contrasts."""
-    values = image.abs().flatten()
-    return (
-        values[:: 1 + values.numel() // 1_000_000]
-        .quantile(0.99)
-        .clamp_min(torch.finfo(values.dtype).eps)
-    )
-
-
-def with_denoising(run: Callable[[KData, ParamsT, ReconstructionContext], IData]):
-    """Apply the selected denoiser once, before any quantitative fit."""
-
-    def denoised(
-        kdata: KData, params: ParamsT, context: ReconstructionContext
-    ) -> IData:
-        image = run(kdata, params, context)
-        context.progress("Denoising", None)
-        with torch.no_grad():
-            denoise = make_denoiser(
-                params,
-                image_scale(image.data),
-                kdata.shape[-4] == 1 or image.data.shape[-4] > 1,
-            )
-            return IData(data=denoise(image.data), header=image.header)
-
-    return denoised
-
-
 def reconstruct(
     input_path: Path,
     params: ParamsT,
@@ -230,6 +218,7 @@ def reconstruct(
     *,
     encoding: Encoding,
     needs_calibration: bool = False,
+    postprocess: Callable[[IData, ParamsT, int, Callable], IData] | None = None,
     progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
 ) -> IData:
     """Load and prepare one measurement, then run the selected solver."""
@@ -268,11 +257,13 @@ def reconstruct(
         if kdata.data.is_cuda:
             torch.cuda.manual_seed(0)
         image = run(kdata, params, context)
+        if postprocess is not None:
+            image = postprocess(image, params, kdata.shape[-4], progress)
     return separate_slice_stacks(image.cpu())
 
 
 class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
-    postprocessing = True
+    postprocess: Callable | None = staticmethod(postprocess)
     needs_calibration = False
     name: str
     description: str
@@ -284,11 +275,6 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
 
     def requires_calibration(self, params: ParamsT) -> bool:
         return self.needs_calibration
-
-    def runner(self, params: ParamsT):
-        if self.postprocessing and params.denoiser != "none":
-            return with_denoising(self.run)
-        return self.run
 
     def __call__(
         self,
@@ -303,7 +289,8 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
         return reconstruct(
             input_path,
             params,
-            self.runner(params),
+            self.run,
+            postprocess=self.postprocess,
             encoding=encoding
             or read_encoding(input_path, params.trajectory_calculator),
             needs_calibration=self.requires_calibration(params),

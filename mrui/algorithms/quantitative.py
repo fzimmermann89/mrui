@@ -17,6 +17,7 @@ from mrui.reconstruction.base import (
     ReconstructionAlgorithm,
     ReconstructionContext,
 )
+from mrui.reconstruction.postprocessing import postprocess
 from mrui.reconstruction.preprocessing import separate_slice_stacks
 
 
@@ -95,8 +96,8 @@ class QuantitativeParams(AlgorithmParamsBase, frozen=True, extra="allow"):
     def validate_mapping(self) -> Self:
         if (
             self.matching == "complex"
-            and self.denoiser == "score-qmri"
-            and self.input_mode == "magnitude"
+            and self.post_denoiser == "score-qmri"
+            and self.post_input_mode == "magnitude"
         ):
             raise ValueError("Complex matching requires complex denoiser input")
         if self.times_ms.strip():
@@ -207,6 +208,8 @@ def map_series(
     params: QuantitativeParams,
     context: ReconstructionContext,
     reconstruct_images: Callable[[KData, ReconstructionContext], IData],
+    *,
+    postprocess: Callable | None = None,
 ) -> IData:
     kdata = separate_slice_stacks(kdata)
     if context.calibration is not None:
@@ -228,6 +231,8 @@ def map_series(
     if complex_fit:
         context = replace(context, csm_reference=index)
     image = reconstruct_images(kdata, context)
+    if postprocess is not None:
+        image = postprocess(image, params, kdata.shape[-4], context.progress)
     # Position can distinguish slices even when the slice counter is absent.
     header = image.header
     dim = axis - len(image.shape)
@@ -251,7 +256,7 @@ def map_series(
 
 
 class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
-    postprocessing = False
+    postprocess = None  # Process the reconstructed series, never the fitted maps.
     name = "Quantitative mapping"
     description = "Reconstruct a series and fit T1, T2 or T2* by dictionary matching."
     params_model = QuantitativeParams
@@ -269,7 +274,10 @@ class QuantitativeAlgorithm(ReconstructionAlgorithm[QuantitativeParams]):
     ) -> IData:
         solver = IMAGES_BY_ID[params.reconstruction]
         settings = params.image_settings()
-        run = solver.runner(settings)
         return map_series(
-            kdata, params, context, lambda data, ctx: run(data, settings, ctx)
+            kdata,
+            params,
+            context,
+            lambda data, ctx: solver.run(data, settings, ctx),
+            postprocess=postprocess,
         )

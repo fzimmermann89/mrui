@@ -12,9 +12,8 @@ from mrui.reconstruction.base import (
     ReconstructionContext,
     coil_sensitivities,
     density_weights,
-    image_scale,
 )
-from mrui.reconstruction.preprocessing import separate_slice_stacks
+from mrui.reconstruction.preprocessing import image_scale, separate_slice_stacks
 
 
 class LowRankParams(DensityCompensationParams, frozen=True):
@@ -33,12 +32,14 @@ class LowRankParams(DensityCompensationParams, frozen=True):
         default=8,
         ge=1,
         title="Local patch size",
+        json_schema_extra={"visible_when": {"mode": ["local"]}},
         description="Side length in pixels for 2D patches or voxels for 3D patches. Only used in Local mode.",
     )
     stride: int = Field(
         default=0,
         ge=0,
         title="Local patch stride",
+        json_schema_extra={"visible_when": {"mode": ["local"]}},
         description="Zero uses disjoint patches. Smaller steps increase overlap and may require less regularization.",
     )
     regularization: float = Field(

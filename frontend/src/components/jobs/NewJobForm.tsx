@@ -99,7 +99,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
     if (!algorithm) return;
-    const shared = algorithm.fields.filter(({ shared }) => shared).map(({ key }) => key);
+    const shared = algorithm.fields.filter(({ group }) => group !== "solver").map(({ key }) => key);
     const retained = Object.entries(getValues("params") ?? {}).filter(([key]) => shared.includes(key));
     setValue("params", { ...algorithm.default_params, ...Object.fromEntries(retained) }, { shouldDirty: true });
   }

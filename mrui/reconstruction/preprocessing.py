@@ -123,3 +123,13 @@ def separate_slice_stacks[T: (IData, KData)](data: T) -> T:
         if (values != values[:, :1]).any():
             return data
     return data.rearrange("(b s) c z y x -> b s c z y x", s=count)
+
+
+def image_scale(image: torch.Tensor) -> torch.Tensor:
+    """Reference intensity in scanner units, shared across slices and contrasts."""
+    values = image.abs().flatten()
+    return (
+        values[:: 1 + values.numel() // 1_000_000]
+        .quantile(0.99)
+        .clamp_min(torch.finfo(values.dtype).eps)
+    )
