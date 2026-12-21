@@ -23,6 +23,99 @@ Jobs run in the background. You can close the tab and return later.
 MRui stores jobs under `/tmp/mrui` by default. To keep scans and results across reboots,
 set `MRUI_INPUTS_DIR` and `MRUI_RESULTS_DIR` to persistent directories before starting the server.
 
+## Docker
+
+```sh
+docker run -d --name mrui -p 127.0.0.1:8000:8000 -v mrui-data:/data \
+  ghcr.io/fzimmermann89/mrui:latest
+```
+
+Open [localhost:8000](http://localhost:8000). Add `--gpus all` before the image
+name to use CUDA with the NVIDIA Container Toolkit. The Linux amd64 image
+includes the UI and worker. The volume keeps scans, results, weights and the queue.
+
+The command above runs without a login. See [Authentication](#authentication)
+for both login options. For private accounts, use [compose.yaml](compose.yaml) and run
+`docker compose up -d`, then `docker compose exec mrui python -m mrui.users add alice`.
+The initial account file is empty. To supply your own, mount a directory writable
+by UID 1000 at `/data/config` with `users.json` inside.
+
+Each commit on `main` gets a UTC image tag like `0.261216.0830` and a
+`sha-<full commit hash>` tag. Use the SHA to distinguish builds in the same minute.
+
+### Mount an algorithm
+
+Mount a trusted folder with `-v "$PWD/algorithms:/algorithms:ro"` or uncomment
+the mount in [compose.yaml](compose.yaml). Copy [sense.py](mrui/algorithms/sense.py)
+into that folder, replace both occurrences of `"sense"` with a unique ID and
+change the display name. Register the instance at the end of the file.
+
+```python
+algorithm = SenseAlgorithm()
+```
+
+Restart MRui after editing the files. Each Python file supplies one algorithm.
+The UI builds its controls from the parameter model. The API and worker both
+execute this code, so only administrators should have write access. Outside
+Docker, set `MRUI_ALGORITHMS_DIR` to the folder.
+
+## Cloud Run demo
+
+Sign in with `gcloud auth login` and select a billing-enabled project with
+`gcloud config set project PROJECT_ID`. Run setup once, then deploy from the repository root.
+Set `MRUI_IMAGE` to deploy a specific image instead of the published `latest` tag.
+
+```sh
+./deploy-cloudrun.sh --setup  # Set a password for the demo user
+./deploy-cloudrun.sh          # CPU, or use --gpu for an NVIDIA L4
+```
+
+Open the URL printed by `gcloud` and sign in as `demo`. Setup stores the account
+in Secret Manager. The public sign-in page can wake the service and incur charges.
+The service scales to zero when idle. **Jobs, files and sessions disappear when
+the instance stops.** Use public demo data only. For scans over the 32 MiB
+HTTP/1 request limit, use a Zenodo link.
+
+## Authentication
+
+By default, anyone who can reach MRui can access all jobs. Choose one of these
+options to protect the UI and API.
+
+**Single user** keeps the existing workspace. Set `MRUI_PASSWORD` and optionally
+`MRUI_USERNAME` (default `mrui`). Replace the example password.
+
+```yaml
+environment:
+  MRUI_USERNAME: mriu
+  MRUI_PASSWORD: mrui
+```
+
+**User file** gives each account private jobs and files. Leave `MRUI_PASSWORD` and
+`MRUI_USERNAME` unset. Point the server and account commands at the same file
+in a private, writable directory.
+
+```sh
+export MRUI_USERS_FILE="$HOME/.local/share/mrui/users.json"
+uv run python -m mrui.users add alice
+uv run prod
+```
+
+Use `uv run python -m mrui.users passwd alice` to change a password and sign
+that user out. `uv run python -m mrui.users remove alice` revokes access and
+leaves the files on disk. If the configured account file is missing or invalid,
+access is blocked.
+
+### Shared servers
+
+For a shared server, keep MRui on localhost behind an HTTPS proxy that forwards
+the original `Host`, sets `X-Forwarded-Proto: https` and rate-limits `/api/login`.
+In Docker, set `FORWARDED_ALLOW_IPS` to the proxy IP seen by the container
+so HTTPS sign-in works. See [Uvicorn settings](https://uvicorn.dev/settings/#http).
+
+API clients can POST
+`username` and `password` as JSON to `/api/login` and reuse the session cookie
+for 12 hours. For MCP, set `MRUI_USERNAME` and `MRUI_PASSWORD` in the client environment.
+
 ## Try a radial scan
 
 Use the 96-spoke scan from the [PTB radial dataset](https://zenodo.org/records/14617082).
@@ -38,14 +131,50 @@ the defaults (regularization `0.005`, `60` iterations). The original result stay
 
 ![Wavelet reconstruction settings for the PTB scan](.github/new_job.png)
 
-You can also try iterative SENSE, GRAPPA, TV, TGV or plug-and-play with SNRAware-small.
+You can also try iterative SENSE, GRAPPA, TV or TGV.
 **Low rank** reconstructs related frames, echoes or contrasts together, globally or in local patches.
-GRAPPA needs Cartesian data with enough calibration samples. SNRAware downloads and
-caches its weights on first use.
+GRAPPA needs Cartesian data with enough calibration samples.
+
+**PnP-ADMM** denoises at each iteration. **Postprocessing** can denoise once
+after reconstruction, before any quantitative fit. Optional CLAHE changes saved
+image intensities and is unavailable for quantitative mapping.
+
+SNRAware-small downloads its weights on first use. For score-qmri, put the MR2 EMA
+checkpoint (run 829982) at `.weights/score-qmri.pt` (`/data/weights/score-qmri.pt`
+in Docker) or set `MRUI_SCORE_QMRI_WEIGHTS`. Exported scripts need the same weights.
 
 Common settings include CPU or CUDA, coil compression and sensitivity estimation
 with Walsh, Inati or ESPIRiT. For noise prewhitening, use an embedded noise scan
 or upload a separate noise file.
+
+### Map relaxation times
+
+Choose **Quantitative mapping** and select any image reconstruction. Its usual
+settings appear below the selector. Low rank uses the same series axis as the fit.
+Select T2 or T2* decay, T1 inversion recovery, T1 saturation recovery or MOLLI.
+MOLLI fixes the correction factor `c` at 1.5 by default. Choose **Fit on grid**
+for `c` to fit it alongside T1. You can then fix T1 to fit only `c`.
+Set the series axis and enter comma-separated times in milliseconds in frame order.
+For ordered contrast indices starting at zero, leave the field blank to use TE for
+decay or TI for inversion recovery and MOLLI. Always enter saturation times.
+
+Choose a linear or logarithmic grid for each fitted parameter. The product of
+the sample counts can be at most 65,536. Provide at least two distinct times
+for one fitted parameter and three for two.
+Magnitude matching uses absolute values for both measured and simulated signals.
+Complex matching needs stable phase across frames and a single coil or shared
+sensitivity maps. The series axis becomes a map axis with one map per fitted
+parameter, followed by amplitude magnitude (arbitrary units) and relative residual
+(error norm divided by signal norm). Zero-signal voxels are zero in every map.
+
+For the [Free.Max knee dataset](https://zenodo.org/records/20516472), extract
+the raw files from `Subject11.zip`. Use the published times in set order, including
+repeated preparation times. The MOLLI header contains only the last inversion delay.
+
+| Scan | Signal model | Times (ms) |
+| --- | --- | --- |
+| `t1map_MOLLI_Left.mrd` | T1 MOLLI | `100,1100,2100,3100,180,1180,2180,260,1260,340,1340` |
+| `t2map_trufi_Left.mrd` | T2 decay | `0,25,55,0,25,60` |
 
 ### Compare results
 
@@ -81,11 +210,24 @@ For live frontend updates, install Node.js and run `npm ci --prefix frontend`, t
 After frontend changes, run `npm run build --prefix frontend` and commit the updated `mrui/static/` files.
 
 **Add an algorithm** by copying [SENSE](mrui/algorithms/sense.py) and registering an instance in
-[ALGORITHMS](mrui/algorithms/__init__.py). Keep each method and its settings in one file under
-`mrui/algorithms/`. Shared preprocessing and initialization live in [mrui/reconstruction/](mrui/reconstruction/).
+[IMAGE_ALGORITHMS](mrui/algorithms/images.py). This makes it available both on its own and
+for mapping. Keep each method and its settings in one file under
+`mrui/algorithms/`. Shared preprocessing, initialization and postprocessing live in [mrui/reconstruction/](mrui/reconstruction/).
+
+**Add a signal model** in [signals.py](mrui/algorithms/signals.py). Subclass
+`SignalParams` and add the class to `SIGNAL_MODELS`. Give it a unique literal
+`model`, a display label, a timing source (`"te"`, `"ti"` or `None` for manual
+times) and an MRtwo operator. The matcher supplies amplitude as the first argument.
+Name other fields after the operator's keyword arguments. Field titles become map
+labels, so include units. The default `build` passes delays in milliseconds.
+
+Use a `Grid` for a fitted parameter or a number for a fixed one. To let users
+switch, follow `MOLLIParams` and declare both types. The field default selects
+the initial mode and `json_schema_extra` supplies the alternative grid or fixed
+value. The form, map order and exported script follow the model definition.
 
 MRui builds the settings form from Pydantic fields.
-See [custom forms](frontend/src/components/algorithms/README.md) for conditional settings.
+See [algorithm forms](frontend/src/components/algorithms/README.md) for conditional settings and custom layouts.
 
 Explore the [API docs](http://localhost:8000/docs) while MRui is running.
 For MCP over stdio, run `uv run --isolated --only-group mcp python -m mrui.mcp_server` from the repository root.

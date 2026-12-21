@@ -6,7 +6,11 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
+
+from mrui import users
+from mrui.settings import Settings
 
 
 def _terminate(proc: subprocess.Popen[bytes]) -> None:
@@ -27,7 +31,7 @@ def _spawn(name: str, command: list[str], cwd: Path) -> subprocess.Popen[bytes]:
 
 
 def _build_frontend_command() -> list[str]:
-    return ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+    return ["npm", "run", "dev", "--", "--host", "127.0.0.1"]
 
 
 def _build_api_command(*, dev_mode: bool) -> list[str]:
@@ -38,7 +42,7 @@ def _build_api_command(*, dev_mode: bool) -> list[str]:
         "uvicorn",
         "mrui.main:app",
         "--host",
-        os.getenv("MRUI_HOST", "0.0.0.0"),
+        os.getenv("MRUI_HOST", "127.0.0.1"),
         "--port",
         os.getenv("MRUI_PORT", "8000"),
     ]
@@ -79,16 +83,36 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    password = os.environ.pop("MRUI_PASSWORD", None)
+    if password is None and "MRUI_USERNAME" not in os.environ:
+        return _run(args.mode)
+    username = os.environ.pop("MRUI_USERNAME", "mrui")
+    if not password or not username.strip():
+        parser.error("Set MRUI_PASSWORD and optionally MRUI_USERNAME")
+    if Settings().users_file:
+        parser.error("Use either MRUI_PASSWORD or MRUI_USERS_FILE")
+
+    # Share sessions across API workers without passing the password to child processes.
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "users.json"
+        users.single_user(path, username, password)
+        os.environ["MRUI_SINGLE_USER_FILE"] = str(path)
+        return _run(args.mode)
+
+
+def _run(mode: str) -> int:
     repo_root = Path(__file__).resolve().parents[1]
     backend_dir = repo_root
     frontend_dir = repo_root / "frontend"
-    dev_mode = args.mode == "dev"
+    dev_mode = mode == "dev"
 
     processes: dict[str, subprocess.Popen[bytes]] = {}
     processes["api"] = _spawn("api", _build_api_command(dev_mode=dev_mode), backend_dir)
     processes["worker"] = _spawn("worker", _build_worker_command(), backend_dir)
     if dev_mode:
-        processes["frontend"] = _spawn("frontend", _build_frontend_command(), frontend_dir)
+        processes["frontend"] = _spawn(
+            "frontend", _build_frontend_command(), frontend_dir
+        )
 
     stopping = False
 

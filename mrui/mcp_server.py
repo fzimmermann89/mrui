@@ -16,7 +16,16 @@ api = httpx.Client(
 )
 
 
-def _response(response: httpx.Response) -> dict[str, Any]:
+def _request(
+    method: str, path: str, data: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    response = api.request(method, path, data=data)
+    if response.status_code == 401 and (username := os.getenv("MRUI_USERNAME")):
+        api.post(
+            "login",
+            json={"username": username, "password": os.environ["MRUI_PASSWORD"]},
+        ).raise_for_status()
+        response = api.request(method, path, data=data)
     if response.is_client_error:
         raise ValueError(response.json()["detail"])
     return response.raise_for_status().json()
@@ -25,19 +34,19 @@ def _response(response: httpx.Response) -> dict[str, Any]:
 @server.tool()
 def list_algorithms() -> dict[str, Any]:
     """List reconstruction algorithms, default parameters and setting constraints."""
-    return _response(api.get("algorithms"))
+    return _request("GET", "algorithms")
 
 
 @server.tool()
 def job_status(job_id: UUID) -> dict[str, Any]:
     """Get job progress, errors and result availability."""
-    return _response(api.get(f"jobs/{job_id}"))
+    return _request("GET", f"jobs/{job_id}")
 
 
 @server.tool()
 def list_jobs() -> list[dict[str, Any]]:
     """Find existing jobs and inputs available for reconstruction."""
-    jobs = _response(api.get("jobs"))["jobs"]
+    jobs = _request("GET", "jobs")["jobs"]
     keys = ("id", "name", "algorithm", "status", "input_available")
     return [{key: job[key] for key in keys} for job in jobs]
 
@@ -56,8 +65,28 @@ def reconstruct_again(
     settings.pop("algorithm", None)
     settings.pop("noise_filename", None)
     settings.pop("pulseq_filename", None)
+    solver = (params or {}).get("reconstruction")
+    if (
+        settings
+        and algorithm == "quantitative"
+        and solver
+        and solver != settings.get("reconstruction")
+    ):
+        # Match the form: keep mapping settings and shared fields supported by the new solver.
+        keep = {"signal_model"}
+        for item in list_algorithms()["algorithms"]:
+            if item["id"] == algorithm:
+                keep.update(field["key"] for field in item["fields"])
+            elif item["id"] == solver:
+                keep.update(
+                    field["key"]
+                    for field in item["fields"]
+                    if field["group"] == "preprocessing"
+                )
+        settings = {key: value for key, value in settings.items() if key in keep}
     settings.update(params or {})
-    response = api.post(
+    response = _request(
+        "POST",
         "jobs",
         data={
             "source_job_id": str(job_id),
@@ -66,18 +95,18 @@ def reconstruct_again(
             "name": name or source["name"],
         },
     )
-    return _response(response)["job"]
+    return response["job"]
 
 
 @server.tool()
 def cancel_job(job_id: UUID) -> dict[str, Any]:
     """Request cancellation of a queued or running job."""
-    return _response(api.post(f"jobs/{job_id}/abort"))
+    return _request("POST", f"jobs/{job_id}/abort")
 
 
 @server.tool()
 def result_links(job_id: UUID) -> dict[str, str]:
-    """Return local download URLs by format for an available reconstruction."""
+    """Return local download URLs. Private jobs require browser sign-in at 127.0.0.1."""
     job = job_status(job_id)
     if not job["result_available"]:
         raise ValueError(f"Result unavailable (job status: {job['status']})")

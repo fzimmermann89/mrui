@@ -31,6 +31,7 @@ package = true
 [dependency-groups]
 mcp = ["mcp>=1.12,<2", "httpx>=0.28"]
 dev = [
+    "httpx>=0.28",
     "pyright>=1.1.408",
     "pytest>=9.0.2",
     "ruff>=0.15.0",

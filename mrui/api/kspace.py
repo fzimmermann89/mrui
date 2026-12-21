@@ -58,30 +58,38 @@ def _load_kdata(job: Job, settings: Settings) -> KData:
 
 def _grid_axes(
     raw: KData, indices: tuple[int, ...]
-) -> tuple[np.ndarray, np.ndarray] | None:
-    """Only map separable readouts with unique, in-bounds grid coordinates."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """Locate Cartesian lines by (kz, ky), independent of MRtwo's packing."""
     traj = raw.traj
-    if traj.kz.shape[-2:] != (1, 1) or traj.ky.shape[-1] != 1 or traj.kx.shape[-2] != 1:
+    if (
+        traj.kz.shape[-1] != 1
+        or traj.ky.shape[-1] != 1
+        or traj.kx.shape[-3:-1] != (1, 1)
+    ):
         return None
 
     matrix = raw.header.encoding_matrix
     axes = []
-    for coord, size in ((traj.ky, matrix.y), (traj.kx, matrix.x), (traj.kz, matrix.z)):
-        values = coord.expand(*raw.data.shape[:-2], -1, -1)[indices].numpy().ravel()
+    for coord, size in ((traj.kz, matrix.z), (traj.ky, matrix.y), (traj.kx, matrix.x)):
+        values = coord.expand(*raw.data.shape[:-3], -1, -1, -1)[indices].numpy()
         rounded = np.rint(values)
         if not np.all(np.abs(values - rounded) <= traj.grid_detection_tolerance):
             return None
         positions = rounded.astype(np.int64) + size // 2
-        if (
-            positions.min() < 0
-            or positions.max() >= size
-            or np.unique(positions).size != positions.size
-        ):
+        if positions.min() < 0 or positions.max() >= size:
             return None
         axes.append(positions)
-    if (len(axes[0]), len(axes[1])) != raw.data.shape[-2:]:
+    z, y, x = axes
+    z, y = np.broadcast_arrays(z[..., 0], y[..., 0])
+    x = x.ravel()
+    if (
+        z.shape != raw.data.shape[-3:-1]
+        or x.size != raw.data.shape[-1]
+        or np.unique(x).size != x.size
+        or np.unique(z * matrix.y + y).size != z.size
+    ):
         return None
-    return axes[0], axes[1]
+    return z, y, x
 
 
 def _encode_samples(
@@ -103,7 +111,7 @@ def _encode_samples(
 def get_job_kspace(
     job_id: str,
     coil: int = 0,
-    partition: int = 0,
+    partition: int | None = None,
     batch: str | None = None,
     settings: Settings = Depends(get_settings),
 ) -> Response:
@@ -112,18 +120,26 @@ def get_job_kspace(
     with _kspace_lock:
         raw = _load_kdata(job, settings)
         *batches, coils, partitions, rows, columns = raw.data.shape
-        indices = (*batch_indices_for(batch, tuple(batches)), coil, partition)
-        if not (0 <= coil < coils and 0 <= partition < partitions):
-            raise HTTPException(400, "Coil or partition out of range")
-
-        samples = raw.data[indices].numpy()
-        samples = np.where(np.isfinite(samples), samples, 0)
+        indices = (*batch_indices_for(batch, tuple(batches)), coil)
+        if not 0 <= coil < coils:
+            raise HTTPException(400, "Coil out of range")
         axes = _grid_axes(raw, indices)
+        if axes is not None:
+            partitions, rows, columns = raw.header.encoding_matrix.zyx
+        if partition is None:
+            partition = partitions // 2 if axes is not None else 0
+        if not 0 <= partition < partitions:
+            raise HTTPException(400, "Partition out of range")
+
+        data = raw.data[indices].numpy()
         if axes is None:
+            samples = data[partition]
             y, x = np.arange(rows), np.arange(columns)
         else:
-            y, x = axes
-            rows, columns = raw.header.encoding_matrix.y, raw.header.encoding_matrix.x
+            z, y, x = axes
+            selected = z == partition
+            samples, y = data[selected], y[selected]
+        samples = np.where(np.isfinite(samples), samples, 0)
 
         dy, dx = (rows + 1023) // 1024, (columns + 1023) // 1024
         display = ((rows + dy - 1) // dy, (columns + dx - 1) // dx)
@@ -142,9 +158,9 @@ def get_job_kspace(
             plane[y[i] // dy, x[j] // dx] = samples[i, j]
         acquired = magnitude >= 0
         metadata = {
-            "shape": [*raw.data.shape[:-2], rows, columns],
+            "shape": [*batches, coils, partitions, rows, columns],
             "display": display,
-            "indices": indices,
+            "indices": (*indices, partition),
             "cartesian": axes is not None,
             "stride": [dy, dx],
             "origin": [0, 0],

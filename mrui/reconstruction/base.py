@@ -14,8 +14,14 @@ from mr2.data.traj_calculators import (
     KTrajectoryIsmrmrd,
     KTrajectoryPulseq,
 )
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
+from mrui.reconstruction.clahe import enhance_contrast
+from mrui.reconstruction.postprocessing import (
+    ClaheParams,
+    DenoisingParams,
+    denoise_image,
+)
 from mrui.reconstruction.preprocessing import (
     load_noise,
     preprocess,
@@ -54,28 +60,25 @@ def read_encoding(path: Path, trajectory: str) -> Encoding:
     return Encoding(trajectory, embedded)
 
 
-def coil_sensitivities(method: str, kdata: KData) -> Callable | CsmData | None:
-    if method == "espirit":
-        return CsmData.from_kdata_espirit(kdata)
-    return {
-        "walsh": CsmData.from_idata_walsh,
-        "inati": CsmData.from_idata_inati,
-        "none": None,
-    }[method]
-
-
-class AlgorithmParamsBase(BaseModel, frozen=True):
+class CommonParams(DenoisingParams, frozen=True):
     """Base class for algorithm parameter models."""
 
     algorithm: str
     model_config = ConfigDict(extra="forbid")
     device: Literal["cpu", "cuda"] = Field(
         default="cpu",
+        json_schema_extra={"labels": {"cpu": "CPU", "cuda": "CUDA"}},
         description="CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.",
     )
     prewhitening: Literal["off", "embedded", "upload"] = Field(
         default="off",
         title="Noise prewhitening",
+        json_schema_extra={
+            "labels": {
+                "embedded": "Embedded noise scans",
+                "upload": "Upload noise file",
+            }
+        },
         description="Use noise scans from the input or a separate measurement to reduce correlated noise between coils.",
     )
     noise_filename: str | None = None
@@ -88,14 +91,30 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
     trajectory_calculator: Literal["auto", "ismrmrd", "cartesian", "pypulseq"] = Field(
         default="auto",
         title="Trajectory",
+        json_schema_extra={
+            "labels": {
+                "auto": "Automatic",
+                "ismrmrd": "From file",
+                "pypulseq": "PyPulseq",
+            }
+        },
         description="Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.",
     )
     pulseq_filename: str | None = None
     csm_algorithm: Literal["walsh", "inati", "espirit", "none"] = Field(
         default="walsh",
         title="Coil sensitivity maps",
+        json_schema_extra={"labels": {"espirit": "ESPIRiT"}},
         description="Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.",
     )
+
+    def postprocessing_steps(self) -> tuple[Callable, ...]:
+        steps: list[Callable] = []
+        if self.post_denoiser != "none":
+            steps.append(denoise_image)
+        if isinstance(self, ClaheParams) and self.post_equalization == "clahe":
+            steps.append(enhance_contrast)
+        return tuple(steps)
 
     @model_validator(mode="after")
     def validate_uploads(self) -> Self:
@@ -106,7 +125,18 @@ class AlgorithmParamsBase(BaseModel, frozen=True):
         return self
 
 
+class AlgorithmParamsBase(ClaheParams, CommonParams, frozen=True):
+    """Image reconstructions also support contrast enhancement."""
+
+
 class RegularizedParams(AlgorithmParamsBase, frozen=True):
+    cg_tolerance: float = Field(
+        default=1e-6,
+        ge=0,
+        lt=1,
+        title="CG initialization tolerance",
+        description="Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.",
+    )
     regularization: float = Field(
         default=0.005,
         ge=0,
@@ -124,12 +154,14 @@ class DensityCompensationParams(AlgorithmParamsBase, frozen=True):
     dcf: Literal["voronoi", "pipe"] = Field(
         default="voronoi",
         title="Density compensation",
+        json_schema_extra={"labels": {"pipe": "Pipe–Menon"}},
         description="Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.",
     )
     dcf_iterations: int = Field(
         default=10,
         ge=1,
         title="Pipe–Menon iterations",
+        json_schema_extra={"visible_when": {"dcf": ["pipe"]}},
         description="More iterations refine density weights and increase preprocessing time.",
     )
 
@@ -148,6 +180,35 @@ class ReconstructionContext:
 
     calibration: KData | None = None
     progress: Callable[[str, int | None], None] = lambda stage, iteration: None
+    csm_reference: tuple[slice, ...] | None = None
+
+
+def coil_sensitivities(
+    method: str, kdata: KData, context: ReconstructionContext
+) -> Callable | CsmData | None:
+    """Estimate coil maps per image or share a reference frame across a series."""
+    reference = context.csm_reference
+    if method == "espirit":
+        calibration = context.calibration or kdata
+        if reference:
+            # A separate calibration may already be shared across the series.
+            axis = len(reference) - 1
+            dim = axis - len(kdata.shape)
+            if calibration.shape[:-4] == kdata.shape[:-4]:
+                calibration = calibration[reference]
+            elif len(calibration.shape) >= -dim and calibration.shape[dim] != 1:
+                raise ValueError(
+                    "ESPIRiT calibration must share one reference across frames"
+                )
+        return CsmData.from_kdata_espirit(calibration)
+    if method == "none":
+        return None
+    estimate = {"walsh": CsmData.from_idata_walsh, "inati": CsmData.from_idata_inati}[
+        method
+    ]
+    if reference:
+        return lambda image: estimate(image[reference])
+    return estimate
 
 
 def trajectory(
@@ -164,7 +225,7 @@ def trajectory(
     raise ValueError(f"Invalid trajectory or missing sequence: {name}")
 
 
-ParamsT = TypeVar("ParamsT", bound=AlgorithmParamsBase)
+ParamsT = TypeVar("ParamsT", bound=CommonParams)
 
 
 def reconstruct(
@@ -174,6 +235,7 @@ def reconstruct(
     *,
     encoding: Encoding,
     needs_calibration: bool = False,
+    postprocess: tuple[Callable, ...] = (),
     progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
 ) -> IData:
     """Load and prepare one measurement, then run the selected solver."""
@@ -212,6 +274,8 @@ def reconstruct(
         if kdata.data.is_cuda:
             torch.cuda.manual_seed(0)
         image = run(kdata, params, context)
+        for step in postprocess:
+            image = step(image, params, kdata.shape[-4], progress)
     return separate_slice_stacks(image.cpu())
 
 
@@ -225,10 +289,13 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
     def id(self) -> str:
         return self.params_model.model_validate({}).algorithm
 
+    def requires_calibration(self, params: ParamsT) -> bool:
+        return self.needs_calibration
+
     def __call__(
         self,
         input_path: Path,
-        params: AlgorithmParamsBase,
+        params: CommonParams,
         *,
         encoding: Encoding | None = None,
         progress: Callable[[str, int | None], None] = ReconstructionContext().progress,
@@ -239,9 +306,12 @@ class ReconstructionAlgorithm(ABC, Generic[ParamsT]):
             input_path,
             params,
             self.run,
+            postprocess=params.postprocessing_steps()
+            if isinstance(params, AlgorithmParamsBase)
+            else (),
             encoding=encoding
             or read_encoding(input_path, params.trajectory_calculator),
-            needs_calibration=self.needs_calibration,
+            needs_calibration=self.requires_calibration(params),
             progress=progress,
         )
 

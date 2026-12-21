@@ -1,4 +1,4 @@
-export type ColormapName = "gray" | "viridis" | "magma" | "inferno";
+import { lipari, navia } from "./crameri";
 
 const VIRIDIS_STOPS: [number, number, number][] = [
   [68, 1, 84],
@@ -57,17 +57,21 @@ function buildGrayLut(): Uint8Array {
   return lut;
 }
 
-const LUTS: Record<ColormapName, Uint8Array> = {
+const LUTS = {
   gray: buildGrayLut(),
   viridis: buildLutFromStops(VIRIDIS_STOPS),
   magma: buildLutFromStops(MAGMA_STOPS),
   inferno: buildLutFromStops(INFERNO_STOPS),
+  lipari,
+  navia,
 };
+
+export type ColormapName = keyof typeof LUTS;
 
 export function getColormapLut(name: ColormapName): Uint8Array {
   return LUTS[name];
 }
 
 export function getColormapNames(): ColormapName[] {
-  return ["gray", "viridis", "magma", "inferno"];
+  return Object.keys(LUTS) as ColormapName[];
 }

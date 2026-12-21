@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current User */
+        get: operations["current_user_api_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/algorithms": {
         parameters: {
             query?: never;
@@ -298,9 +349,19 @@ export interface components {
             /** Description */
             description: string;
             /** Default Params */
-            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            default_params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["PnPParams"] | components["schemas"]["QuantitativeParams"];
             /** Fields */
             fields: components["schemas"]["ParameterField"][];
+            /**
+             * Signal Models
+             * @default []
+             */
+            signal_models: components["schemas"]["SignalInfo"][];
+            /**
+             * Grid Fields
+             * @default []
+             */
+            grid_fields: components["schemas"]["ParameterField"][];
         };
         /**
          * AlgorithmsResponse
@@ -337,8 +398,52 @@ export interface components {
         CreateJobResponse: {
             job: components["schemas"]["Job"];
         };
+        /** Credentials */
+        Credentials: {
+            /** Username */
+            username: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
         /** DirectReconstructionParams */
         DirectReconstructionParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -383,6 +488,25 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
              * @default voronoi
@@ -414,6 +538,40 @@ export interface components {
         };
         /** GrappaParams */
         GrappaParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -458,6 +616,25 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
              * Kernel radius
              * @description A radius of 2 uses 5 samples per axis.
              * @default 2
@@ -470,6 +647,24 @@ export interface components {
              */
             regularization: number;
         };
+        /** Grid */
+        Grid: {
+            /** Minimum */
+            minimum: number;
+            /** Maximum */
+            maximum: number;
+            /**
+             * Samples
+             * @default 256
+             */
+            samples: number;
+            /**
+             * Spacing
+             * @default logarithmic
+             * @enum {string}
+             */
+            spacing: "linear" | "logarithmic";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -479,6 +674,24 @@ export interface components {
         HealthResponse: {
             /** Status */
             status: string;
+        };
+        /** InversionParams */
+        InversionParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "inversion";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
         };
         /**
          * Job
@@ -491,7 +704,7 @@ export interface components {
             name: string;
             status: components["schemas"]["JobStatus"];
             /** Params */
-            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["SnrAwareParams"];
+            params: components["schemas"]["DirectReconstructionParams"] | components["schemas"]["SenseParams"] | components["schemas"]["WaveletParams"] | components["schemas"]["GrappaParams"] | components["schemas"]["TvParams"] | components["schemas"]["TgvParams"] | components["schemas"]["LowRankParams"] | components["schemas"]["PnPParams"] | components["schemas"]["QuantitativeParams"];
             /** Result Shape */
             result_shape: number[] | null;
             /**
@@ -548,6 +761,40 @@ export interface components {
         /** LowRankParams */
         LowRankParams: {
             /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -590,6 +837,25 @@ export interface components {
              * @enum {string}
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
             /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
@@ -641,12 +907,47 @@ export interface components {
              */
             iterations: number;
         };
+        /** MOLLIParams */
+        MOLLIParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "molli";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"] | number;
+            /**
+             * MOLLI c (unitless)
+             * @description Correction factor c = B/A − 1. The model uses T1* = T1/c.
+             * @default 1.5
+             */
+            c: components["schemas"]["Grid"] | number;
+        };
         /** ParameterField */
         ParameterField: {
             /** Key */
             key: string;
-            /** Shared */
-            shared: boolean;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "preprocessing" | "solver" | "postprocessing";
+            /** Labels */
+            labels?: {
+                [key: string]: string;
+            } | null;
+            /** Visible When */
+            visible_when?: {
+                [key: string]: string[];
+            } | null;
             /** Title */
             title: string;
             /**
@@ -663,8 +964,330 @@ export interface components {
             /** Enum */
             enum?: string[] | null;
         };
+        /** PnPParams */
+        PnPParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "pnp_admm";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
+             * @default walsh
+             * @enum {string}
+             */
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
+             * Denoiser
+             * @description Apply this denoiser to the complex image at every ADMM step.
+             * @default snraware
+             * @enum {string}
+             */
+            denoiser: "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            output_head: "standard" | "sharp";
+            /**
+             * ADMM iterations
+             * @description Each iteration denoises the image and fits it back to the measured data.
+             * @default 3
+             */
+            iterations: number;
+            /**
+             * ADMM penalty (ρ)
+             * @description Higher values give more weight to the denoiser during the data fit.
+             * @default 0.1
+             */
+            rho: number;
+            /**
+             * CG iterations
+             * @description Maximum steps in each data consistency solve.
+             * @default 30
+             */
+            cg_iterations: number;
+            /**
+             * CG tolerance
+             * @description Relative residual tolerance for each CG solve.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
+        };
+        /** QuantitativeParams */
+        QuantitativeParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            algorithm: "quantitative";
+            /**
+             * Device
+             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
+             * @default cpu
+             * @enum {string}
+             */
+            device: "cpu" | "cuda";
+            /**
+             * Noise prewhitening
+             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
+             * @default off
+             * @enum {string}
+             */
+            prewhitening: "off" | "embedded" | "upload";
+            /** Noise Filename */
+            noise_filename?: string | null;
+            /**
+             * Compressed coils
+             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
+             * @default 0
+             */
+            compressed_coils: number;
+            /**
+             * Trajectory
+             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @default auto
+             * @enum {string}
+             */
+            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
+            /** Pulseq Filename */
+            pulseq_filename?: string | null;
+            /**
+             * Coil sensitivity maps
+             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
+             * @default walsh
+             * @enum {string}
+             */
+            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
+            /**
+             * Image reconstruction
+             * @default direct_reconstruction
+             * @enum {string}
+             */
+            reconstruction: "direct_reconstruction" | "sense" | "wavelet" | "grappa" | "tv" | "tgv" | "low_rank" | "pnp_admm";
+            /**
+             * Signal Model
+             * @default {
+             *       "model": "t2",
+             *       "decay_constant": {
+             *         "maximum": 500,
+             *         "minimum": 5,
+             *         "samples": 256,
+             *         "spacing": "logarithmic"
+             *       }
+             *     }
+             */
+            signal_model: components["schemas"]["T2Params"] | components["schemas"]["T2StarParams"] | components["schemas"]["InversionParams"] | components["schemas"]["SaturationParams"] | components["schemas"]["MOLLIParams"];
+            /**
+             * Matching
+             * @description Magnitude uses absolute signals. Complex assumes stable phase across frames and uses one coil reference.
+             * @default magnitude
+             * @enum {string}
+             */
+            matching: "magnitude" | "complex";
+            /**
+             * Series axis
+             * @description Zero-based time axis before coils and spatial dimensions. Complete 2D stacks separate into frames and slices.
+             * @default 0
+             */
+            series_dim: number;
+            /**
+             * Acquisition times (ms)
+             * @description Comma-separated times in frame order. Leave blank for header TE or TI in contrast order. Enter saturation times explicitly.
+             * @default
+             */
+            times_ms: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** SaturationParams */
+        SaturationParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            model: "saturation";
+            /**
+             * T1 (ms)
+             * @default {
+             *       "minimum": 100,
+             *       "maximum": 4000,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            t1: components["schemas"]["Grid"];
+        };
         /** SenseParams */
         SenseParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -709,6 +1332,25 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
              * Density compensation
              * @description Weight samples by local spacing with Voronoi or estimate weights iteratively with Pipe–Menon.
              * @default voronoi
@@ -734,66 +1376,101 @@ export interface components {
              */
             iterations: number;
         };
-        /** SnrAwareParams */
-        SnrAwareParams: {
+        /** SignalInfo */
+        SignalInfo: {
+            /** Model */
+            model: string;
+            /** Label */
+            label: string;
+            /** Parameters */
+            parameters: components["schemas"]["SignalParameter"][];
+        };
+        /** SignalParameter */
+        SignalParameter: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            grid: components["schemas"]["Grid"] | null;
+            /** Fixed */
+            fixed: number | null;
+            /** Fit */
+            fit: boolean;
+        };
+        /** T2Params */
+        T2Params: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            algorithm: "snraware";
+            model: "t2";
             /**
-             * Device
-             * @description CUDA runs reconstruction on an NVIDIA GPU on the server. Use CPU if no GPU is available.
-             * @default cpu
+             * T2 (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
+             */
+            decay_constant: components["schemas"]["Grid"];
+        };
+        /** T2StarParams */
+        T2StarParams: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            device: "cpu" | "cuda";
+            model: "t2star";
             /**
-             * Noise prewhitening
-             * @description Use noise scans from the input or a separate measurement to reduce correlated noise between coils.
-             * @default off
-             * @enum {string}
+             * T2* (ms)
+             * @default {
+             *       "minimum": 5,
+             *       "maximum": 500,
+             *       "samples": 256,
+             *       "spacing": "logarithmic"
+             *     }
              */
-            prewhitening: "off" | "embedded" | "upload";
-            /** Noise Filename */
-            noise_filename?: string | null;
-            /**
-             * Compressed coils
-             * @description Enter the number of virtual coils to keep after PCA compression. Zero keeps all acquired coils.
-             * @default 0
-             */
-            compressed_coils: number;
-            /**
-             * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
-             * @default auto
-             * @enum {string}
-             */
-            trajectory_calculator: "auto" | "ismrmrd" | "cartesian" | "pypulseq";
-            /** Pulseq Filename */
-            pulseq_filename?: string | null;
-            /**
-             * Coil sensitivity maps
-             * @description Walsh and Inati estimate maps from coil images. ESPIRiT uses central k-space. None keeps coils separate.
-             * @default walsh
-             * @enum {string}
-             */
-            csm_algorithm: "walsh" | "inati" | "espirit" | "none";
-            /**
-             * ADMM iterations
-             * @description Each iteration denoises the image and fits it back to the measured data.
-             * @default 3
-             */
-            iterations: number;
-            /**
-             * Noise level (%)
-             * @description Noise as a percentage of the initial image’s 99th percentile magnitude. Higher values increase denoising.
-             * @default 2
-             */
-            noise_percent: number;
+            decay_constant: components["schemas"]["Grid"];
         };
         /** TgvParams */
         TgvParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -838,6 +1515,31 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
+            /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
@@ -858,6 +1560,40 @@ export interface components {
         };
         /** TvParams */
         TvParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -902,6 +1638,31 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
+            /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
@@ -929,6 +1690,40 @@ export interface components {
         };
         /** WaveletParams */
         WaveletParams: {
+            /**
+             * Denoiser
+             * @description Denoise each reconstructed image plane once, before any quantitative fit.
+             * @default none
+             * @enum {string}
+             */
+            post_denoiser: "none" | "snraware" | "score-qmri";
+            /**
+             * Noise level (%)
+             * @description Noise as a percentage of the image’s 99th percentile magnitude. Higher values increase denoising.
+             * @default 2
+             */
+            post_noise_percent: number;
+            /**
+             * Contrast
+             * @description Select the acquired image contrast for score-qmri conditioning.
+             * @default t2w
+             * @enum {string}
+             */
+            post_contrast: "t2w" | "t1w" | "flair" | "m0";
+            /**
+             * Denoiser input
+             * @description Complex preserves phase. Magnitude discards phase before denoising.
+             * @default complex
+             * @enum {string}
+             */
+            post_input_mode: "complex" | "magnitude";
+            /**
+             * Output
+             * @description Standard uses the main EDM prediction. Sharp uses the auxiliary head trained with SSIM and L1.
+             * @default sharp
+             * @enum {string}
+             */
+            post_output_head: "standard" | "sharp";
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -973,6 +1768,31 @@ export interface components {
              */
             csm_algorithm: "walsh" | "inati" | "espirit" | "none";
             /**
+             * Contrast enhancement
+             * @description CLAHE enhances local contrast in each magnitude slice after denoising. It changes saved intensities and can amplify noise.
+             * @default none
+             * @enum {string}
+             */
+            post_equalization: "none" | "clahe";
+            /**
+             * Clip limit
+             * @description Maximum histogram bin count relative to a uniform histogram. Higher limits increase local contrast.
+             * @default 2
+             */
+            post_clahe_clip_limit: number;
+            /**
+             * Tile size (pixels)
+             * @description Side length of each square histogram region. Smaller tiles emphasize finer detail.
+             * @default 32
+             */
+            post_clahe_tile_size: number;
+            /**
+             * CG initialization tolerance
+             * @description Stop the initial CG solve when the relative residual falls below this value. Zero disables early stopping.
+             * @default 0.000001
+             */
+            cg_tolerance: number;
+            /**
              * Regularization
              * @description Higher values favor a sparser or smoother image. Reduce the weight to preserve more fine detail.
              * @default 0.005
@@ -1011,6 +1831,10 @@ export interface components {
             ];
             /** Batch Labels */
             batch_labels: string[];
+            /** Map Labels */
+            map_labels: string[];
+            /** Map Axis */
+            map_axis: number | null;
         };
     };
     responses: never;
@@ -1021,6 +1845,75 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    login_api_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Credentials"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    current_user_api_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string | null;
+                };
+            };
+        };
+    };
+    logout_api_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_algorithms: {
         parameters: {
             query?: never;
@@ -1381,7 +2274,7 @@ export interface operations {
         parameters: {
             query?: {
                 coil?: number;
-                partition?: number;
+                partition?: number | null;
                 batch?: string | null;
             };
             header?: never;
