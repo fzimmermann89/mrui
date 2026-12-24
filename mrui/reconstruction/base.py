@@ -2,62 +2,29 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Generic, Literal, Self, TypeVar
-from xml.etree import ElementTree
 
-import h5py
 import torch
 from mr2.data import CsmData, DcfData, IData, KData
-from mr2.data.acq_filters import is_coil_calibration_acquisition
-from mr2.data.traj_calculators import (
-    KTrajectoryCalculator,
-    KTrajectoryCartesian,
-    KTrajectoryIsmrmrd,
-    KTrajectoryPulseq,
-)
 from pydantic import ConfigDict, Field, model_validator
 
 from mrui.reconstruction.clahe import enhance_contrast
+from mrui.reconstruction.input import (
+    Encoding,
+    load_calibration,
+    load_kdata,
+    load_noise,
+    read_encoding,
+    trajectory,
+)
 from mrui.reconstruction.postprocessing import (
     ClaheParams,
     DenoisingParams,
     denoise_image,
 )
 from mrui.reconstruction.preprocessing import (
-    load_noise,
     preprocess,
     separate_slice_stacks,
 )
-
-
-@dataclass(frozen=True)
-class Encoding:
-    """ISMRMRD choices that must be known before MRtwo loads the acquisitions."""
-
-    trajectory: str
-    embedded_calibration: bool = False
-
-
-def read_encoding(path: Path, trajectory: str) -> Encoding:
-    """Read the first encoding of the last measurement, as KData.from_file does."""
-    if not h5py.is_hdf5(path):
-        return Encoding("ismrmrd" if trajectory == "auto" else trajectory)
-    with h5py.File(path) as file:
-        if "class_name" in file.attrs and "py_module" in file.attrs:
-            return Encoding("mr2")
-        xml = file.get(f"{list(file)[-1]}/xml") if len(file) else None
-        if not isinstance(xml, h5py.Dataset):
-            raise ValueError("Missing ISMRMRD header")
-        encoding = ElementTree.fromstring(xml[0]).find("{*}encoding")
-    if encoding is None:
-        raise ValueError("Missing ISMRMRD encoding")
-    if trajectory == "auto":
-        trajectory = (
-            "cartesian"
-            if encoding.findtext("{*}trajectory") == "cartesian"
-            else "ismrmrd"
-        )
-    embedded = encoding.findtext("{*}parallelImaging/{*}calibrationMode") == "embedded"
-    return Encoding(trajectory, embedded)
 
 
 class CommonParams(DenoisingParams, frozen=True):
@@ -98,7 +65,7 @@ class CommonParams(DenoisingParams, frozen=True):
                 "pypulseq": "PyPulseq",
             }
         },
-        description="Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.",
+        description="Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.",
     )
     pulseq_filename: str | None = None
     csm_algorithm: Literal["walsh", "inati", "espirit", "none"] = Field(
@@ -211,20 +178,6 @@ def coil_sensitivities(
     return estimate
 
 
-def trajectory(
-    input_path: Path, name: str, pulseq_filename: str | None
-) -> KTrajectoryCalculator | KTrajectoryIsmrmrd | None:
-    if name == "mr2":
-        return None
-    if name == "pypulseq" and pulseq_filename:
-        return KTrajectoryPulseq(input_path.with_name(Path(pulseq_filename).name))
-    if name == "cartesian":
-        return KTrajectoryCartesian()
-    if name == "ismrmrd":
-        return KTrajectoryIsmrmrd()
-    raise ValueError(f"Invalid trajectory or missing sequence: {name}")
-
-
 ParamsT = TypeVar("ParamsT", bound=CommonParams)
 
 
@@ -241,16 +194,12 @@ def reconstruct(
     """Load and prepare one measurement, then run the selected solver."""
     progress("Loading data", None)
     calculator = trajectory(input_path, encoding.trajectory, params.pulseq_filename)
-    kdata = KData.from_file(input_path, trajectory=calculator)
+    kdata = load_kdata(input_path, calculator)
     calibration = None
-    if encoding.embedded_calibration and (
-        params.csm_algorithm == "espirit" or needs_calibration
-    ):
-        progress("Loading calibration", None)
-        calibration = KData.from_file(
-            input_path,
-            trajectory=calculator,
-            acquisition_filter_criterion=is_coil_calibration_acquisition,
+    if params.csm_algorithm == "espirit" or needs_calibration:
+        progress("Checking calibration", None)
+        calibration = load_calibration(
+            input_path, calculator, encoding.embedded_calibration
         )
     progress("Preprocessing", None)
     noise = None

@@ -267,6 +267,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/kspace.mr2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Kspace
+         * @description Download the imaging samples and resolved trajectory before preprocessing.
+         */
+        get: operations["download_kspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/kspace": {
         parameters: {
             query?: never;
@@ -473,7 +493,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -601,7 +621,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -823,7 +843,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1029,7 +1049,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1179,7 +1199,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1317,7 +1337,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1500,7 +1520,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1623,7 +1643,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -1753,7 +1773,7 @@ export interface components {
             compressed_coils: number;
             /**
              * Trajectory
-             * @description Automatic uses the Cartesian grid if declared in the HDF5 header. Otherwise it reads stored coordinates. PyPulseq requires a sequence file.
+             * @description Automatic uses the scan header or stored coordinates. Twix needs a Cartesian protocol or an explicit trajectory. PyPulseq requires a sequence file.
              * @default auto
              * @enum {string}
              */
@@ -2244,6 +2264,35 @@ export interface operations {
             query?: {
                 format?: components["schemas"]["DownloadFormat"];
             };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_kspace: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 job_id: string;

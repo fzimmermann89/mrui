@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field, computed_field
 from mrui.algorithms import AlgorithmParams
 from mrui.algorithms.signals import Grid
 from mrui.job_status import JobStatus
-from mrui.reconstruction.base import Encoding
+from mrui.reconstruction.input import Encoding
 
 
 class DownloadFormat(str, Enum):

@@ -1,9 +1,10 @@
 """Export a job as a standalone MRtwo reconstruction."""
 
 import ast
+import json
 import sys
 import tokenize
-from importlib.metadata import version
+from importlib.metadata import distribution, version
 from inspect import getsource, isfunction
 from io import StringIO
 
@@ -11,6 +12,7 @@ from mrui.algorithms import get_algorithm, signals
 from mrui.algorithms.quantitative import QuantitativeParams
 from mrui.models import Job
 from mrui.reconstruction import base, clahe, denoising, postprocessing, preprocessing
+from mrui.reconstruction import input as measurement
 
 
 def _settings(job: Job, steps: tuple) -> str:
@@ -63,7 +65,7 @@ def reconstruction_script(job: Job) -> str:
     sections = [getsource(base.ReconstructionContext)]
     helpers = []
     # Include numerical helpers imported by the solver, one module deep.
-    modules = {base, preprocessing, solver}
+    modules = {base, preprocessing, solver, measurement}
     steps = job.params.postprocessing_steps()
     modules.update(sys.modules[step.__module__] for step in steps)
     if postprocessing.denoise_image in steps:
@@ -87,7 +89,7 @@ def reconstruction_script(job: Job) -> str:
     for module in sorted(modules, key=lambda m: m.__name__.rsplit(".", 1)[-1]):
         source = getsource(module)
         nodes = ast.parse(source).body
-        if module not in (base, signals):
+        if module not in (base, signals, measurement):
             helpers.extend(_definitions(source, nodes))
             for obj in vars(module).values():
                 if isfunction(obj) and obj.__module__ == base.__name__:
@@ -104,12 +106,18 @@ def reconstruction_script(job: Job) -> str:
                 imports.append(node)
 
     sections.extend(dict.fromkeys(helpers))
+    # The script already knows the trajectory selected at upload.
     sections.extend(
-        [
-            getsource(base.Encoding),
-            getsource(base.trajectory),
-            getsource(base.reconstruct),
-        ]
+        getsource(obj)
+        for obj in (
+            measurement.Encoding,
+            measurement.trajectory,
+            measurement.bruker_members,
+            measurement.load_kdata,
+            measurement.load_calibration,
+            measurement.load_noise,
+            base.reconstruct,
+        )
     )
     runner = f"{cls.__name__}().run"
     if mapping:
@@ -153,13 +161,21 @@ def reconstruction_script(job: Job) -> str:
         if node.names:
             lines.append(ast.unparse(node))
             used.difference_update(name.asname or name.name for name in node.names)
-    packages = ("mrtwo", "torch", "h5py", "ismrmrd", "pypulseq")
+    # An unreleased MR2 archive can have the same version as the previous wheel.
+    source = distribution("mrtwo").read_text("direct_url.json")
+    url = json.loads(source)["url"] if source else ""
+    mr2 = (
+        url
+        if url.startswith("https://github.com/fzimmermann89/mr2/archive/")
+        else f"mrtwo=={version('mrtwo')}"
+    )
+    packages = ("torch", "h5py", "ismrmrd", "pypulseq")
     if mapping:
         packages += ("pydantic",)
     versions = " ".join(f"{name}=={version(name)}" for name in packages)
     return f'''"""Place the referenced files beside this script and run it with Python.
 Exported from MRui {version("mrui")} with Python {sys.version.split()[0]}.
-Dependencies: {versions}
+Dependencies: {mr2} {versions}
 """
 from __future__ import annotations
 

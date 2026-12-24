@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated, Literal
+from zipfile import BadZipFile
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
@@ -16,8 +17,8 @@ from mrui.deps import get_huey, get_settings
 from mrui.job_status import WAITING, JobStatus
 from mrui.jobs import run_reconstruction_job_task
 from mrui.models import CreateJobResponse, Job, JobsListResponse
-from mrui.reconstruction.base import read_encoding
 from mrui.reconstruction.denoising import score_weights
+from mrui.reconstruction.input import read_encoding
 from mrui.script import reconstruction_script
 from mrui.settings import Settings
 from mrui.storage import (
@@ -207,7 +208,9 @@ def create_job(
             encoding = read_encoding(
                 job_dir / input_filename, params_model.trajectory_calculator
             )
-        except (ValueError, IndexError, OSError, SyntaxError, TypeError) as exc:
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except (BadZipFile, IndexError, OSError, SyntaxError, TypeError) as exc:
             raise HTTPException(422, "Cannot read measurement header") from exc
     except Exception:
         shutil.rmtree(job_dir)

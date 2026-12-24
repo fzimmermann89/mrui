@@ -159,6 +159,10 @@ export function getScriptDownloadUrl(jobId: string): string {
   return `${API_BASE}/jobs/${jobId}/script`;
 }
 
+export function getKSpaceDownloadUrl(jobId: string): string {
+  return `${API_BASE}/jobs/${jobId}/kspace.mr2`;
+}
+
 export function getInputDownloadUrl(jobId: string, kind: "data" | "noise" | "pulseq" = "data"): string {
   return `${API_BASE}/jobs/${jobId}/input?kind=${kind}`;
 }

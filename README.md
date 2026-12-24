@@ -16,9 +16,13 @@ uv run --python 3.14 prod
 Open [localhost:8000](http://localhost:8000). The command starts the web UI, API and reconstruction worker.
 The built frontend is included, so you don't need Node.js.
 
-Upload an ISMRMRD or MR2 measurement, or paste a public Zenodo file link and click **Load**.
-For ZIP archives, extract the scan first. Choose **Direct reconstruction** and click **Run reconstruction**.
+Upload an ISMRMRD, MR2 or Siemens Twix (`.dat`) file, or drop a Bruker ParaVision
+scan folder or single-scan ZIP. You can also paste a public Zenodo file link and click **Load**.
+Choose **Direct reconstruction** and click **Run reconstruction**.
 Jobs run in the background. You can close the tab and return later.
+
+Twix uses the last measurement. For non-Cartesian Twix, supply a matching Pulseq sequence.
+Bruker scans need `acqp`, `method` and `fid` or `rawdata.job0`. MRui uses `traj` when present.
 
 MRui stores jobs under `/tmp/mrui` by default. To keep scans and results across reboots,
 set `MRUI_INPUTS_DIR` and `MRUI_RESULTS_DIR` to persistent directories before starting the server.
@@ -201,6 +205,8 @@ Choose **Export → Python script**. Save the input and any noise or Pulseq file
 `python reconstruct.py` to write `reconstruction.h5` without MRui.
 To try different settings, rename `reconstruction.h5`, edit the `Settings` dataclass and rerun the script.
 
+**Export → K-space (MR2)** saves the imaging samples and trajectory before prewhitening
+or coil compression. Keep the original input for separate calibration and noise scans.
 For the reconstructed image alone, export MR2 HDF5, NumPy, NIfTI or DICOM.
 
 ## Development
