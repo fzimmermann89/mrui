@@ -69,6 +69,11 @@ def download_kspace(
 ) -> FileResponse:
     """Download the imaging samples and resolved trajectory before preprocessing."""
     job = require_job(job_id, settings)
+    filename = f"{Path(job.input_filename).stem}.mr2"
+    if job.encoding.trajectory == "mr2":
+        return FileResponse(
+            require_input(job, settings, job.input_filename), filename=filename
+        )
     directory = TemporaryDirectory(prefix="mrui-kspace-")
     path = Path(directory.name) / "kspace.mr2"
     try:
@@ -78,7 +83,7 @@ def download_kspace(
             replace(raw, header=replace(raw.header, trajectory=None)).save_as_mr2(path)
         return FileResponse(
             path,
-            filename=f"{Path(job.input_filename).stem}.mr2",
+            filename=filename,
             media_type="application/octet-stream",
             background=BackgroundTask(directory.cleanup),
         )

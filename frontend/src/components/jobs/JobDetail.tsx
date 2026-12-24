@@ -285,10 +285,12 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
               </DropdownMenuItem>
               {job.input_available && (
                 <DropdownMenuItem asChild className="text-xs">
-                  <a href={getInputDownloadUrl(jobId)} download>Input file</a>
+                  <a href={getInputDownloadUrl(jobId)} download>
+                    {job.encoding.trajectory === "mr2" ? "Input file (MR2)" : "Input file"}
+                  </a>
                 </DropdownMenuItem>
               )}
-              {job.input_available && (
+              {job.input_available && job.encoding.trajectory !== "mr2" && (
                 <DropdownMenuItem asChild className="text-xs">
                   <a href={getKSpaceDownloadUrl(jobId)} download>K-space (MR2)</a>
                 </DropdownMenuItem>

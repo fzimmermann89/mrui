@@ -106,14 +106,18 @@ def reconstruction_script(job: Job) -> str:
                 imports.append(node)
 
     sections.extend(dict.fromkeys(helpers))
-    # The script already knows the trajectory selected at upload.
+    # Only Bruker archives need unpacking before MR2 can read the scan.
+    if job.input_filename.lower().endswith(".zip"):
+        sections.extend(
+            [getsource(measurement.bruker_members), getsource(measurement.load_kdata)]
+        )
+    else:
+        sections.append("load_kdata = KData.from_file")
     sections.extend(
         getsource(obj)
         for obj in (
             measurement.Encoding,
             measurement.trajectory,
-            measurement.bruker_members,
-            measurement.load_kdata,
             measurement.load_calibration,
             measurement.load_noise,
             base.reconstruct,

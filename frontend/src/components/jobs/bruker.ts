@@ -1,7 +1,5 @@
 import { downloadZip } from "client-zip";
 
-const scanFiles = ["acqp", "method", "fid", "rawdata.job0", "traj"];
-
 // Read only the scan root. In particular, leave processed images in pdata on disk.
 function readFile(folder: FileSystemDirectoryEntry, name: string) {
   return new Promise<File | null>((resolve, reject) => {
@@ -13,11 +11,15 @@ function readFile(folder: FileSystemDirectoryEntry, name: string) {
 }
 
 export async function brukerZip(folder: FileSystemDirectoryEntry): Promise<File> {
-  const files = await Promise.all(scanFiles.map((name) => readFile(folder, name)));
-  const [acqp, method, fid, raw] = files;
-  if (!acqp || !method || !(fid || raw)) {
+  const [acqp, method, fid, traj] = await Promise.all(
+    ["acqp", "method", "fid", "traj"].map((name) => readFile(folder, name)),
+  );
+  const raw = fid ?? (await readFile(folder, "rawdata.job0"));
+  if (!acqp || !method || !raw) {
     throw new Error("Choose one Bruker scan folder containing acqp, method and fid or rawdata.job0.");
   }
-  const zip = await downloadZip(files.filter((file) => file !== null)).blob();
+  const files = [acqp, method, raw];
+  if (traj) files.push(traj);
+  const zip = await downloadZip(files).blob();
   return new File([zip], folder.name + ".zip", { type: "application/zip" });
 }

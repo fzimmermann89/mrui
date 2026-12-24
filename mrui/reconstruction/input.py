@@ -117,6 +117,8 @@ def bruker_members(archive: ZipFile) -> dict[str, ZipInfo]:
             "Choose one Bruker scan containing acqp, method and fid or rawdata.job0."
         )
     files = matches[0]
+    if "fid" in files:
+        files.pop("rawdata.job0", None)
     if any(f.flag_bits & 1 for f in files.values()):
         raise ValueError("Choose an unencrypted Bruker ZIP.")
     if sum(f.file_size for f in files.values()) > 16 * 1024**3:
@@ -148,7 +150,8 @@ def load_calibration(
             trajectory=calculator,
             acquisition_filter_criterion=is_coil_calibration_acquisition,
         )
-    if path.suffix.lower() == ".dat" and calculator is not None:
+    # Pulseq coordinates describe the imaging ADCs, not a filtered reference scan.
+    if path.suffix.lower() == ".dat" and isinstance(calculator, KTrajectoryCartesian):
         header, acquisitions = read_twix(path)
         scans = list(filter(is_coil_calibration_acquisition, acquisitions))
         if scans:

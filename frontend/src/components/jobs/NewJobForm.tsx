@@ -37,12 +37,13 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   const [download, setDownload] = useState<AbortController | null>(null);
   useEffect(() => () => download?.abort(), [download]);
 
+  const [readingFolder, setReadingFolder] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filename = source?.input_filename ?? file?.name;
-  const extension = filename?.split(".").pop()?.toLowerCase();
-  const embeddedTrajectory = extension === "mr2";
-  const format = extension === "dat" ? "Siemens Twix" : extension === "zip" ? "Bruker ParaVision" : "";
+  const lowerName = filename?.toLowerCase() ?? "";
+  const embeddedTrajectory = source ? source.encoding.trajectory === "mr2" : lowerName.endsWith(".mr2");
+  const format = lowerName.endsWith(".dat") ? "Siemens Twix" : lowerName.endsWith(".zip") ? "Bruker ParaVision" : "";
   const fileLabel = format ? `${filename} (${format})` : filename;
 
   const { data: algorithmsData, isLoading: algorithmsLoading } = useAlgorithms();
@@ -68,45 +69,34 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     }
   }, [algorithmInfo, firstAlgorithm, setValue]);
 
-  const handleFileChange = useCallback(
-    (selectedFile: File | null) => {
-      download?.abort();
-      setLink("");
-      setFileError("");
-      setFile(selectedFile);
-      if (selectedFile?.name.toLowerCase().endsWith(".mr2")) {
-        setValue("params.trajectory_calculator", "auto");
-      }
-      if (selectedFile) {
-        const nameWithoutExt = selectedFile.name.replace(/\.[^/.]+$/, "");
-        const currentName = getValues("name");
-        if (!currentName || currentName === file?.name.replace(/\.[^/.]+$/, "")) {
-          setValue("name", nameWithoutExt);
-        }
-      }
-    },
-    [download, file, getValues, setValue],
-  );
-
-  async function loadFile(load: (signal: AbortSignal) => Promise<File>) {
+  function handleFileChange(selectedFile?: File) {
+    if (!selectedFile) return;
     download?.abort();
+    setLink("");
+    setFileError("");
+    setFile(selectedFile);
+    if (selectedFile.name.toLowerCase().endsWith(".mr2")) {
+      setValue("params.trajectory_calculator", "auto");
+    }
+    const currentName = getValues("name");
+    if (!currentName || currentName === file?.name.replace(/\.[^/.]+$/, "")) {
+      setValue("name", selectedFile.name.replace(/\.[^/.]+$/, ""));
+    }
+  }
+
+  async function loadZenodo() {
     const controller = new AbortController();
     setDownload(controller);
     setFileError("");
     try {
-      const measurement = await load(controller.signal);
+      const measurement = await downloadZenodoFile(link, controller.signal);
       if (!controller.signal.aborted) handleFileChange(measurement);
     } catch (error) {
-      if (!controller.signal.aborted && error instanceof Error) {
-        setFile(null);
-        setFileError(error.message);
-      }
+      if (!controller.signal.aborted && error instanceof Error) setFileError(error.message);
     } finally {
-      setDownload((current) => current === controller ? null : current);
+      setDownload(null);
     }
   }
-
-  const loadZenodo = () => loadFile((signal) => downloadZenodoFile(link, signal));
 
   function handleAlgorithmChange(id: string) {
     const algorithm = algorithms.find((item) => item.id === id);
@@ -116,14 +106,25 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
     setValue("params", { ...algorithm.default_params, ...Object.fromEntries(retained) }, { shouldDirty: true });
   }
 
-  function handleDrop(e: React.DragEvent) {
+  async function handleDrop(e: React.DragEvent) {
     e.preventDefault();
     setIsDragging(false);
+    if (readingFolder || createJob.isPending) return;
     const entry = e.dataTransfer.items[0]?.webkitGetAsEntry?.();
-    if (entry?.isDirectory) {
-      void loadFile(() => brukerZip(entry as FileSystemDirectoryEntry));
-    } else {
-      handleFileChange(e.dataTransfer.files[0] ?? null);
+    if (!entry?.isDirectory) {
+      handleFileChange(e.dataTransfer.files[0]);
+      return;
+    }
+
+    download?.abort();
+    setReadingFolder(true);
+    setFileError("");
+    try {
+      handleFileChange(await brukerZip(entry as FileSystemDirectoryEntry));
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : "Could not read the scan folder.");
+    } finally {
+      setReadingFolder(false);
     }
   }
 
@@ -138,7 +139,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
   }, []);
 
   const onSubmit = async (data: FormValues) => {
-    if (link || !data.params) return;
+    if (link || download || readingFolder || !data.params) return;
 
     const formData = new FormData();
     if (source) formData.append("source_job_id", source.id);
@@ -176,6 +177,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
             <Button
               type="submit"
               disabled={
+                readingFolder ||
                 !!download ||
                 !!link ||
                 (!file && !source) ||
@@ -205,13 +207,14 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                 type="file"
                 accept=".h5,.ismrmrd,.mr2,.mrd,.dat,.zip"
                 onChange={(e) => {
-                  handleFileChange(e.target.files?.[0] ?? null);
+                  handleFileChange(e.target.files?.[0]);
                   e.target.value = "";
                 }}
                 className="hidden"
               />
               <button
                 type="button"
+                disabled={readingFolder || createJob.isPending}
                 onClick={() => fileInputRef.current?.click()}
                 onDrop={handleDrop}
                 onDragOver={handleDragOver}
@@ -222,7 +225,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                 )}
               >
                 <Upload size={17} className="shrink-0 text-[var(--color-accent)]" />
-                <span className="truncate">{fileLabel ?? "Choose a file or drop a scan folder"}</span>
+                <span className="truncate">{readingFolder ? "Reading scan folder…" : fileLabel ?? "Choose a file or drop a scan folder"}</span>
               </button>
               {!file && <p className="mt-1 text-xs text-[var(--color-muted-foreground)]">
                 ISMRMRD, MR2, Siemens Twix (.dat) or Bruker ParaVision (folder or ZIP)
@@ -233,7 +236,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                   aria-label="Public Zenodo file link"
                   placeholder="Or paste a public Zenodo file link"
                   value={link}
-                  disabled={!!download || createJob.isPending}
+                  disabled={readingFolder || !!download || createJob.isPending}
                   onChange={(event) => {
                     setLink(event.target.value.trim());
                     setFileError("");
@@ -249,7 +252,7 @@ export function NewJobForm({ source, onSuccess }: NewJobFormProps) {
                   type="button"
                   variant="outline"
                   className="w-20 shrink-0"
-                  disabled={(!link && !download) || createJob.isPending}
+                  disabled={readingFolder || !link || createJob.isPending}
                   onClick={() => download ? download.abort() : loadZenodo()}
                 >
                   {download ? "Cancel" : "Load"}
