@@ -209,13 +209,20 @@ def test_low_rank_keeps_slices_separate(measurement, mode):
 
 
 def test_downloads_and_raw_data(tmp_path, settings, monkeypatch, measurement):
-    source = tmp_path / "input.mr2"
-    measurement.save_as_mr2(source)
+    source = tmp_path / "input.h5"
+    measurement.to_file(source)
     monkeypatch.setattr(get_huey(), "enqueue", lambda task: task.execute())
     job = jobs.create_job(
         file=UploadFile(source.open("rb"), filename=source.name), settings=settings
     ).job
     assert kspace.get_job_kspace(job.id, settings=settings).body
+    raw = kspace.download_kspace(job.id, settings)
+    try:
+        loaded = KData.from_file(raw.path)
+        torch.testing.assert_close(loaded.data, measurement.data)
+        torch.testing.assert_close(loaded.traj.as_tensor(), measurement.traj.as_tensor())
+    finally:
+        raw.background.func()
     image = IData.from_file(
         results.download_job_result(job.id, DownloadFormat.H5, settings).path
     )

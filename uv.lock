@@ -960,7 +960,7 @@ wheels = [
 [[package]]
 name = "mrtwo"
 version = "0.261213"
-source = { registry = "https://pypi.org/simple" }
+source = { url = "https://github.com/fzimmermann89/mr2/archive/70db5706c07e13eff9295edeac1ff2c8db11faa1.tar.gz" }
 dependencies = [
     { name = "cufinufft", marker = "sys_platform == 'linux'" },
     { name = "einops" },
@@ -982,10 +982,55 @@ dependencies = [
     { name = "tqdm" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/62/48188ff8a85cf3131cbbb51baa88bb0f8e0bb820bbedbcf44ea5a095ec37/mrtwo-0.261213.tar.gz", hash = "sha256:5cba93123caec59e8d27b6bd6b1eaf8d85db06ef4e4da7183d898bd793a3fbb8", size = 385032, upload_time = "2026-12-13T23:52:17.808Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/22/00906a4e341692068674d193ba4f92b432b2c793f2fda00146469bc8056f/mrtwo-0.261213-py3-none-any.whl", hash = "sha256:ae5a55af3b9a563ff41ecc63e8a10296d67c9f185529f2ef2bb527fc64894f82", size = 503562, upload_time = "2026-12-13T23:52:16.216Z" },
+sdist = { hash = "sha256:15bf2f60f9a6e0cdc95686a286d018b2f256512574316293fcba3e95ada3b737" }
+
+[package.metadata]
+requires-dist = [
+    { name = "cmap", marker = "extra == 'notebooks'" },
+    { name = "codecov", marker = "extra == 'tests'" },
+    { name = "coverage", marker = "extra == 'tests'" },
+    { name = "cufinufft", marker = "sys_platform == 'linux'", specifier = ">=2.4.1" },
+    { name = "einops", specifier = ">=0.7.0" },
+    { name = "finufft", specifier = ">=2.6.0" },
+    { name = "furo", marker = "extra == 'docs'", specifier = ">=2025.12.19" },
+    { name = "h5py", specifier = ">=3.6" },
+    { name = "ipykernel", marker = "extra == 'notebooks'" },
+    { name = "ipywidgets", marker = "extra == 'notebooks'" },
+    { name = "ismrmrd", specifier = ">=1.14.2" },
+    { name = "jupytext", marker = "extra == 'notebooks'" },
+    { name = "matplotlib", marker = "extra == 'notebooks'" },
+    { name = "mrtwo", extras = ["docs", "tests"], marker = "extra == 'dev'" },
+    { name = "mrtwo", extras = ["notebooks"], marker = "extra == 'docs'" },
+    { name = "myst-nb", marker = "extra == 'docs'", specifier = ">=1.2,<1.3" },
+    { name = "nibabel", specifier = ">=4.0" },
+    { name = "numpy", specifier = ">=1.23,<3.0" },
+    { name = "platformdirs", specifier = ">=4.0" },
+    { name = "pre-commit", marker = "extra == 'tests'" },
+    { name = "ptwt", specifier = ">=0.1.8,<1.0" },
+    { name = "pydicom", specifier = ">=3.0.1" },
+    { name = "pypulseq", specifier = ">=1.4.2" },
+    { name = "pytest", marker = "extra == 'tests'" },
+    { name = "pytest-cov", marker = "extra == 'tests'" },
+    { name = "pytorch-finufft", specifier = ">=0.1.0" },
+    { name = "requests", specifier = ">=2.25" },
+    { name = "scipy", specifier = ">=1.15" },
+    { name = "snowballstemmer", marker = "extra == 'docs'", specifier = ">=2.2,<3.0" },
+    { name = "sphinx", marker = "extra == 'docs'", specifier = ">=8.1,<8.2" },
+    { name = "sphinx-autodoc-typehints", marker = "extra == 'docs'", specifier = ">=3,<3.1" },
+    { name = "sphinx-copybutton", marker = "extra == 'docs'", specifier = ">=0.5,<0.6" },
+    { name = "sphinx-design", marker = "extra == 'docs'", specifier = ">=0.6,<0.7" },
+    { name = "sphinx-github-style", marker = "extra == 'docs'", specifier = ">=1.2,<1.3" },
+    { name = "sphinx-last-updated-by-git", marker = "extra == 'docs'", specifier = ">=0.3,<0.4" },
+    { name = "sphinx-mathjax-offline", marker = "extra == 'docs'", specifier = "<0.1" },
+    { name = "sphinx-pyproject", marker = "extra == 'docs'", specifier = ">=0.3,<0.4" },
+    { name = "torch", specifier = ">=2.3.1" },
+    { name = "torchnd", specifier = ">=0.3.0" },
+    { name = "torchvision", specifier = ">=0.18.1" },
+    { name = "tqdm", specifier = ">=4.60.0" },
+    { name = "typing-extensions", specifier = ">=4.12" },
+    { name = "zenodo-get", marker = "extra == 'notebooks'", specifier = ">=2.0" },
 ]
+provides-extras = ["tests", "docs", "notebooks", "dev"]
 
 [[package]]
 name = "mrui"
@@ -1020,7 +1065,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.128.1" },
     { name = "h5py", specifier = ">=3.11.0" },
     { name = "huey", specifier = ">=2.5.3" },
-    { name = "mrtwo", specifier = ">=0.261213" },
+    { name = "mrtwo", url = "https://github.com/fzimmermann89/mr2/archive/70db5706c07e13eff9295edeac1ff2c8db11faa1.tar.gz" },
     { name = "numpy", specifier = ">=2.1.0" },
     { name = "pydantic-settings", specifier = ">=2.12.0" },
     { name = "python-multipart", specifier = ">=0.0.22" },

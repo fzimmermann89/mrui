@@ -2,7 +2,7 @@ import { Activity, type ReactNode, useState } from "react";
 import { isActive, jobStatus } from "@/lib/jobStatus";
 import { useJob, useJobs, useAlgorithms, useAbortJob } from "@/api/client";
 import { Columns2, RotateCcw, Download, ChevronDown, Loader2, AlertCircle, FileText, ScrollText } from "lucide-react";
-import { getDownloadUrl, getInputDownloadUrl, getScriptDownloadUrl } from "@/api/client";
+import { getDownloadUrl, getKSpaceDownloadUrl, getInputDownloadUrl, getScriptDownloadUrl } from "@/api/client";
 import { JobsButton } from "@/components/layout/MainLayout";
 import { Button } from "@/components/ui/button";
 import {
@@ -259,7 +259,7 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
           </Button>
         )}
 
-        {isFinished && hasResult && (
+        {(hasResult || job.input_available) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -273,40 +273,34 @@ export function JobDetail({ jobId, onReconstruct }: JobDetailProps) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-[100px]">
-              <DropdownMenuItem asChild className="text-xs">
-                <a href={getDownloadUrl(jobId, "h5")} download>
-                  HDF5
-                </a>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className="text-xs">
-                <a href={getDownloadUrl(jobId, "npy")} download>
-                  NumPy
-                </a>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className="text-xs">
-                <a href={getDownloadUrl(jobId, "nii")} download>
-                  NIfTI
-                </a>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className="text-xs">
-                <a href={getDownloadUrl(jobId, "dicom")} download>
-                  DICOM (zip)
-                </a>
-              </DropdownMenuItem>
+              {hasResult && ([
+                ["h5", "Image (HDF5)"], ["npy", "NumPy"], ["nii", "NIfTI"], ["dicom", "DICOM (zip)"],
+              ] as const).map(([format, label]) => (
+                <DropdownMenuItem key={format} asChild className="text-xs">
+                  <a href={getDownloadUrl(jobId, format)} download>{label}</a>
+                </DropdownMenuItem>
+              ))}
               <DropdownMenuItem asChild className="text-xs">
                 <a href={getScriptDownloadUrl(jobId)} download>Python script</a>
               </DropdownMenuItem>
               {job.input_available && (
                 <DropdownMenuItem asChild className="text-xs">
-                  <a href={getInputDownloadUrl(jobId)} download>Input file</a>
+                  <a href={getInputDownloadUrl(jobId)} download>
+                    {job.encoding.trajectory === "mr2" ? "Input file (MR2)" : "Input file"}
+                  </a>
                 </DropdownMenuItem>
               )}
-              {job.params.noise_filename && (
+              {job.input_available && job.encoding.trajectory !== "mr2" && (
+                <DropdownMenuItem asChild className="text-xs">
+                  <a href={getKSpaceDownloadUrl(jobId)} download>K-space (MR2)</a>
+                </DropdownMenuItem>
+              )}
+              {job.input_available && job.params.noise_filename && (
                 <DropdownMenuItem asChild className="text-xs">
                   <a href={getInputDownloadUrl(jobId, "noise")} download>Noise file</a>
                 </DropdownMenuItem>
               )}
-              {job.params.pulseq_filename && (
+              {job.input_available && job.params.pulseq_filename && (
                 <DropdownMenuItem asChild className="text-xs">
                   <a href={getInputDownloadUrl(jobId, "pulseq")} download>Pulseq file</a>
                 </DropdownMenuItem>

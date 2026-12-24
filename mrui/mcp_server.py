@@ -110,10 +110,13 @@ def result_links(job_id: UUID) -> dict[str, str]:
     job = job_status(job_id)
     if not job["result_available"]:
         raise ValueError(f"Result unavailable (job status: {job['status']})")
-    return {
+    links = {
         fmt: f"{api.base_url}jobs/{job_id}/download?format={fmt}"
         for fmt in job["available_formats"]
     }
+    if job["input_available"]:
+        links["kspace"] = f"{api.base_url}jobs/{job_id}/kspace.mr2"
+    return links
 
 
 if __name__ == "__main__":

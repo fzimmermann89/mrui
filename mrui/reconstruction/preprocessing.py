@@ -1,39 +1,9 @@
 """Shared coil transforms and slice ordering."""
 
-from pathlib import Path
-
-import h5py
-import ismrmrd
 import torch
 from mr2.data import IData, KData, KNoise
-from mr2.data.acq_filters import is_noise_acquisition
 from mr2.data.IHeader import ImageIdx
 from mr2.operators import PCACompressionOp
-
-
-def load_noise(path: Path) -> KNoise:
-    """Read flagged scans from the last ISMRMRD measurement or an MR2 KNoise file."""
-    try:
-        if h5py.is_hdf5(path):
-            return KNoise.from_file(path)
-        scans = []
-        with (
-            path.open("rb") as stream,
-            ismrmrd.serialization.ProtocolDeserializer(stream) as reader,
-        ):
-            for obj in reader.deserialize():
-                if isinstance(obj, ismrmrd.xsd.ismrmrdHeader):
-                    scans.clear()
-                elif isinstance(obj, ismrmrd.Acquisition) and is_noise_acquisition(obj):
-                    scans.append(torch.as_tensor(obj.data))
-        if not scans:
-            raise ValueError("No noise scans found")
-        return KNoise(torch.cat(scans, dim=-1)[None, :, None, None, :])
-    except Exception as exc:
-        raise ValueError(
-            "Prewhitening requires ISMRMRD noise scans or an MR2 noise measurement. "
-            f"Could not load noise: {exc}"
-        ) from exc
 
 
 def preprocess(

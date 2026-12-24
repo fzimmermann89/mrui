@@ -1,16 +1,19 @@
 import json
+from dataclasses import replace
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock, Timer, current_thread
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from mr2.data import KData
+from starlette.background import BackgroundTask
 
 from mrui.api.common import batch_indices_for, require_input, require_job
 from mrui.deps import get_settings
 from mrui.models import Job
-from mrui.reconstruction.base import trajectory
+from mrui.reconstruction.input import load_kdata, trajectory
 from mrui.settings import Settings
 
 router = APIRouter()
@@ -43,7 +46,7 @@ def _load_kdata(job: Job, settings: Settings) -> KData:
         calculator = trajectory(
             path, job.encoding.trajectory, job.params.pulseq_filename
         )
-        raw = KData.from_file(path, trajectory=calculator)
+        raw = load_kdata(path, calculator)
     except Exception as exc:
         raise HTTPException(422, "Cannot read input data or trajectory") from exc
 
@@ -54,6 +57,39 @@ def _load_kdata(job: Job, settings: Settings) -> KData:
         _cached_input = (path, raw, timer)
         timer.start()
     return raw
+
+
+@router.get(
+    "/jobs/{job_id}/kspace.mr2",
+    response_class=FileResponse,
+    operation_id="download_kspace",
+)
+def download_kspace(
+    job_id: str, settings: Settings = Depends(get_settings)
+) -> FileResponse:
+    """Download the imaging samples and resolved trajectory before preprocessing."""
+    job = require_job(job_id, settings)
+    filename = f"{Path(job.input_filename).stem}.mr2"
+    if job.encoding.trajectory == "mr2":
+        return FileResponse(
+            require_input(job, settings, job.input_filename), filename=filename
+        )
+    directory = TemporaryDirectory(prefix="mrui-kspace-")
+    path = Path(directory.name) / "kspace.mr2"
+    try:
+        with _kspace_lock:
+            raw = _load_kdata(job, settings)
+            # KData.traj holds the coordinates. The calculator cannot be serialized.
+            replace(raw, header=replace(raw.header, trajectory=None)).save_as_mr2(path)
+        return FileResponse(
+            path,
+            filename=filename,
+            media_type="application/octet-stream",
+            background=BackgroundTask(directory.cleanup),
+        )
+    except Exception:
+        directory.cleanup()
+        raise
 
 
 def _grid_axes(

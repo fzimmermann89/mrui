@@ -1,6 +1,6 @@
 export async function downloadZenodoFile(link: string, signal: AbortSignal): Promise<File> {
   const match = /^https:\/\/zenodo\.org\/records\/(\d+)\/files\/([^/?#]+)(?:\?download=1)?$/.exec(link.trim());
-  const invalid = new Error("Use a public Zenodo file link ending in .h5, .ismrmrd, .mr2 or .mrd.");
+  const invalid = new Error("Use a public Zenodo file link ending in .h5, .ismrmrd, .mr2, .mrd, .dat or .zip.");
   if (!match) throw invalid;
 
   let name: string;
@@ -9,7 +9,7 @@ export async function downloadZenodoFile(link: string, signal: AbortSignal): Pro
   } catch {
     throw invalid;
   }
-  if (!/^[^/\\\p{Cc}]+\.(h5|ismrmrd|mr2|mrd)$/iu.test(name)) throw invalid;
+  if (!/^[^/\\\p{Cc}]+\.(h5|ismrmrd|mr2|mrd|dat|zip)$/iu.test(name)) throw invalid;
 
   // Zenodo's file API allows cross-origin downloads from the browser.
   const url = `https://zenodo.org/api/records/${match[1]}/files/${encodeURIComponent(name)}/content`;
